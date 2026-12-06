@@ -21,6 +21,7 @@ export type CardCommand = 'editStatus' | 'editTitle' | 'newStatus' | 'toggleFan'
 interface LembrancaStackCardProps {
   item: Lembranca
   active: boolean
+  focus?: number
   loopSet?: number
   loopKey?: string
   editTick?: number
@@ -34,6 +35,7 @@ interface LembrancaStackCardProps {
 export function LembrancaStackCard({
   item,
   active,
+  focus = 0,
   loopSet = 0,
   loopKey,
   editTick = 0,
@@ -187,6 +189,9 @@ export function LembrancaStackCard({
   }
 
   const fanEntries = [...history].reverse()
+  const scale = 0.82 + focus * 0.18
+  const opacity = 0.4 + focus * 0.6
+  const lift = (1 - focus) * 12
 
   return (
     <div
@@ -199,6 +204,11 @@ export function LembrancaStackCard({
         onMenu(event, { fanOpen })
       }}
       className="flex w-[min(34rem,92vw)] shrink-0 snap-center items-stretch gap-2 origin-center will-change-transform"
+      style={{
+        transform: `translateY(${lift}px) scale(${scale})`,
+        opacity,
+        zIndex: Math.round(focus * 20),
+      }}
     >
       <div className="relative w-[calc(100%-2.75rem)]">
         {(previous || history.length > 1) && !fanOpen && (
@@ -348,6 +358,7 @@ export function LembrancaStackCard({
         data-card-action=""
         onClick={(e) => void addStatus(e)}
         className="flex w-10 shrink-0 items-center justify-center self-stretch rounded-xl border border-zinc-700 bg-zinc-900 text-zinc-400 transition-colors duration-300 hover:border-sky-500/50 hover:bg-zinc-800 hover:text-sky-300"
+        style={{ opacity: 0.3 + focus * 0.7 }}
       >
         <Plus size={18} />
       </button>

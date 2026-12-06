@@ -32,6 +32,7 @@ export function LembrancasView() {
   const searchRef = useRef<HTMLInputElement>(null)
   const jumping = useRef(false)
   const focusFrame = useRef(0)
+  const needsCenter = useRef(true)
   const activePathRef = useRef<string | null>(null)
   const activeKeyRef = useRef<string | null>(null)
   const [activePath, setActivePath] = useState<string | null>(null)
@@ -45,6 +46,7 @@ export function LembrancasView() {
   const [searchOpen, setSearchOpen] = useState(false)
   const [command, setCommand] = useState<{ key: string; type: CardCommand; tick: number } | null>(null)
   const [pendingRemove, setPendingRemove] = useState<PendingRemove | null>(null)
+  const [focusByKey, setFocusByKey] = useState<Record<string, number>>({})
   const menu = useContextMenu()
   const commandTick = useRef(0)
 
@@ -155,33 +157,51 @@ export function LembrancasView() {
     const alive = items.filter((item) => item.syncStatus !== 'deleted')
     if (!alive.length) {
       setActivePath(null)
+      setActiveKey(null)
+      setFocusByKey({})
       return
     }
     if (!activePath || !alive.some((item) => item.path === activePath)) {
       const newest = [...alive].sort((a, b) => b.createdAt - a.createdAt)[0]
+      const key = canLoop ? `1:${newest.path}` : `0:${newest.path}`
       setActivePath(newest.path)
+      setActiveKey(key)
+      setFocusByKey({ [key]: 1 })
     }
-  }, [items, activePath])
+  }, [items, activePath, canLoop])
 
-  // Land on the middle copy so the user can scroll either way forever.
+  useEffect(() => {
+    needsCenter.current = true
+  }, [ordered.length, canLoop])
+
+  // Land on the middle copy once data/layout is ready, then measure focus.
   useEffect(() => {
     const track = trackRef.current
-    if (!track || !activePath) return
+    if (!track || !activePath || ordered.length === 0 || !needsCenter.current) return
     const set = canLoop ? 1 : 0
+    const key = `${set}:${activePath}`
     const card = track.querySelector(`[data-loop-set="${set}"][data-path="${CSS.escape(activePath)}"]`) as HTMLElement | null
     if (!card) return
+    needsCenter.current = false
     jumping.current = true
     card.scrollIntoView({ behavior: 'auto', inline: 'center', block: 'nearest' })
+    setActiveKey(key)
+    setFocusByKey({ [key]: 1 })
     requestAnimationFrame(() => {
-      jumping.current = false
-      paintFocus()
+      requestAnimationFrame(() => {
+        jumping.current = false
+        paintFocus()
+      })
     })
-  }, [ordered.length, canLoop]) // eslint-disable-line react-hooks/exhaustive-deps -- recenter only when list size/loop mode changes
+  }, [ordered.length, canLoop, activePath]) // eslint-disable-line react-hooks/exhaustive-deps -- initial center when path becomes available
 
   function paintFocus() {
     const track = trackRef.current
     if (!track) return
-    const mid = track.scrollLeft + track.clientWidth / 2
+    const trackRect = track.getBoundingClientRect()
+    if (trackRect.width < 8) return
+    const mid = trackRect.left + trackRect.width / 2
+    const nextFocus: Record<string, number> = {}
     let best: { path: string; key: string; dist: number } | null = null
 
     for (const card of track.querySelectorAll<HTMLElement>('[data-carousel-card]')) {
@@ -189,25 +209,18 @@ export function LembrancasView() {
       const key = card.dataset.loopKey
       if (!path || !key) continue
 
-      const half = card.offsetWidth / 2
-      const center = card.offsetLeft + half
+      const rect = card.getBoundingClientRect()
+      if (rect.width < 1) continue
+      const half = rect.width / 2
+      const center = rect.left + half
       const dist = Math.abs(center - mid)
-      const focus = smoothstep(1 - dist / (half * 1.4))
-      const scale = 0.82 + focus * 0.18
-      const opacity = 0.4 + focus * 0.6
-      const lift = (1 - focus) * 12
-
-      card.style.transform = `translateY(${lift}px) scale(${scale})`
-      card.style.opacity = String(opacity)
-      card.style.zIndex = String(Math.round(focus * 20))
-
-      const action = card.querySelector<HTMLElement>('[data-card-action]')
-      if (action) action.style.opacity = String(0.3 + focus * 0.7)
-
+      const focus = smoothstep(1 - dist / Math.max(half * 1.4, 1))
+      nextFocus[key] = focus
       if (!best || dist < best.dist) best = { path, key, dist }
     }
 
-    if (!best) return
+    if (!best || Object.keys(nextFocus).length === 0) return
+    setFocusByKey(nextFocus)
     if (best.path !== activePathRef.current) setActivePath(best.path)
     if (best.key !== activeKeyRef.current) setActiveKey(best.key)
   }
@@ -220,30 +233,30 @@ export function LembrancasView() {
     })
   }
 
-  useEffect(() => {
-    scheduleFocusPaint()
-    return () => {
-      if (focusFrame.current) cancelAnimationFrame(focusFrame.current)
-    }
-  }, [looped.length, creating]) // eslint-disable-line react-hooks/exhaustive-deps
+  function nearestCard(path: string): HTMLElement | null {
+    const track = trackRef.current
+    if (!track) return null
+    const cards = [...track.querySelectorAll<HTMLElement>(`[data-path="${CSS.escape(path)}"]`)]
+    if (!cards.length) return null
+    const trackRect = track.getBoundingClientRect()
+    const mid = trackRect.left + trackRect.width / 2
+    return cards.reduce((best, card) => {
+      const rect = card.getBoundingClientRect()
+      const dist = Math.abs(rect.left + rect.width / 2 - mid)
+      return !best || dist < best.dist ? { card, dist } : best
+    }, null as { card: HTMLElement; dist: number } | null)?.card ?? null
+  }
 
   function centerOn(path: string, behavior: ScrollBehavior = 'smooth') {
-    const track = trackRef.current
-    if (!track) return
-    const cards = [...track.querySelectorAll<HTMLElement>(`[data-path="${CSS.escape(path)}"]`)]
-    if (!cards.length) return
-    const mid = track.scrollLeft + track.clientWidth / 2
-    const nearest = cards.reduce((best, card) => {
-      const center = card.offsetLeft + card.offsetWidth / 2
-      const dist = Math.abs(center - mid)
-      return !best || dist < best.dist ? { card, dist } : best
-    }, null as { card: HTMLElement; dist: number } | null)
-    nearest?.card.scrollIntoView({ behavior, inline: 'center', block: 'nearest' })
+    nearestCard(path)?.scrollIntoView({ behavior, inline: 'center', block: 'nearest' })
+    scheduleFocusPaint()
   }
 
   function jumpTo(path: string) {
+    const nearest = nearestCard(path)
+    const key = nearest?.dataset.loopKey ?? (canLoop ? `1:${path}` : `0:${path}`)
     setActivePath(path)
-    setActiveKey(canLoop ? `1:${path}` : `0:${path}`)
+    setActiveKey(key)
     setQuery('')
     setSearchOpen(false)
     requestAnimationFrame(() => centerOn(path, 'smooth'))
@@ -254,16 +267,17 @@ export function LembrancasView() {
     if (!ordered.length) return
     const next = (activeIndex + delta + ordered.length) % ordered.length
     const path = ordered[next].path
+    const nearest = nearestCard(path)
+    const key = nearest?.dataset.loopKey ?? (canLoop ? `1:${path}` : `0:${path}`)
     setActivePath(path)
-    setActiveKey(canLoop ? `1:${path}` : `0:${path}`)
+    setActiveKey(key)
     centerOn(path)
   }
 
   function handleScroll(event: UIEvent<HTMLDivElement>) {
-    if (jumping.current) return
     const track = event.currentTarget
-    scheduleFocusPaint()
-    if (!canLoop || ordered.length === 0) return
+    if (!jumping.current) scheduleFocusPaint()
+    if (jumping.current || !canLoop || ordered.length === 0) return
 
     const cards = [...track.querySelectorAll<HTMLElement>('[data-loop-set="1"]')]
     if (cards.length < ordered.length) return
@@ -512,7 +526,7 @@ export function LembrancasView() {
             <div
               ref={trackRef}
               onScroll={handleScroll}
-              className="flex min-h-0 flex-1 items-center gap-8 overflow-x-auto px-[max(1.5rem,calc(50%-17rem))] py-10 snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              className="relative flex min-h-0 flex-1 items-center gap-8 overflow-x-auto px-[max(1.5rem,calc(50%-17rem))] py-10 snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
               {creating && (
                 <div className="flex w-[min(34rem,92vw)] shrink-0 snap-center flex-col overflow-hidden rounded-2xl border border-sky-500/40 bg-zinc-900 shadow-xl shadow-black/40">
@@ -566,6 +580,13 @@ export function LembrancasView() {
                     loopSet={set}
                     loopKey={key}
                     active={isActive}
+                    focus={
+                      key in focusByKey
+                        ? focusByKey[key]
+                        : isActive
+                          ? 1
+                          : 0.42
+                    }
                     editTick={isActive ? editTick : 0}
                     newStatusTick={isActive ? newStatusTick : 0}
                     command={command?.key === key ? command : null}
