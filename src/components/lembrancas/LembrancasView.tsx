@@ -33,6 +33,7 @@ export function LembrancasView() {
   const jumping = useRef(false)
   const focusFrame = useRef(0)
   const needsCenter = useRef(true)
+  const pendingCenterPath = useRef<string | null>(null)
   const activePathRef = useRef<string | null>(null)
   const activeKeyRef = useRef<string | null>(null)
   const [activePath, setActivePath] = useState<string | null>(null)
@@ -233,9 +234,16 @@ export function LembrancasView() {
     })
   }
 
-  function nearestCard(path: string): HTMLElement | null {
+  function cardForPath(path: string, preferMiddle = true): HTMLElement | null {
     const track = trackRef.current
     if (!track) return null
+    if (preferMiddle) {
+      const set = ordered.length > 1 ? 1 : 0
+      const middle = track.querySelector(
+        `[data-loop-set="${set}"][data-path="${CSS.escape(path)}"]`,
+      ) as HTMLElement | null
+      if (middle) return middle
+    }
     const cards = [...track.querySelectorAll<HTMLElement>(`[data-path="${CSS.escape(path)}"]`)]
     if (!cards.length) return null
     const trackRect = track.getBoundingClientRect()
@@ -248,18 +256,39 @@ export function LembrancasView() {
   }
 
   function centerOn(path: string, behavior: ScrollBehavior = 'smooth') {
-    nearestCard(path)?.scrollIntoView({ behavior, inline: 'center', block: 'nearest' })
-    scheduleFocusPaint()
-  }
-
-  function jumpTo(path: string) {
-    const nearest = nearestCard(path)
-    const key = nearest?.dataset.loopKey ?? (canLoop ? `1:${path}` : `0:${path}`)
+    const card = cardForPath(path, true)
+    if (!card) return false
+    const key = card.dataset.loopKey ?? (ordered.length > 1 ? `1:${path}` : `0:${path}`)
+    jumping.current = behavior === 'auto'
+    card.scrollIntoView({ behavior, inline: 'center', block: 'nearest' })
     setActivePath(path)
     setActiveKey(key)
+    setFocusByKey((prev) => ({ ...prev, [key]: 1 }))
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        jumping.current = false
+        paintFocus()
+      })
+    })
+    return true
+  }
+
+  // After create/delete, wait until the target card exists in the track, then center the middle copy.
+  useEffect(() => {
+    const path = pendingCenterPath.current
+    if (!path || !ordered.some((item) => item.path === path)) return
+    pendingCenterPath.current = null
+    needsCenter.current = false
+    centerOn(path, 'auto')
+  }, [ordered]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  function jumpTo(path: string) {
     setQuery('')
     setSearchOpen(false)
-    requestAnimationFrame(() => centerOn(path, 'smooth'))
+    if (!centerOn(path, 'smooth')) {
+      pendingCenterPath.current = path
+      setActivePath(path)
+    }
     rootRef.current?.focus()
   }
 
@@ -267,11 +296,7 @@ export function LembrancasView() {
     if (!ordered.length) return
     const next = (activeIndex + delta + ordered.length) % ordered.length
     const path = ordered[next].path
-    const nearest = nearestCard(path)
-    const key = nearest?.dataset.loopKey ?? (canLoop ? `1:${path}` : `0:${path}`)
-    setActivePath(path)
-    setActiveKey(key)
-    centerOn(path)
+    centerOn(path, 'smooth')
   }
 
   function handleScroll(event: UIEvent<HTMLDivElement>) {
@@ -313,19 +338,31 @@ export function LembrancasView() {
     setTitleDraft('')
     setStatusDraft('')
     setCreating(false)
+    const nextCanLoop = ordered.length >= 1
+    const key = nextCanLoop ? `1:${path}` : `0:${path}`
     setActivePath(path)
-    setActiveKey(canLoop ? `1:${path}` : `0:${path}`)
-    requestAnimationFrame(() => centerOn(path, 'smooth'))
+    setActiveKey(key)
+    setFocusByKey({ [key]: 1 })
+    pendingCenterPath.current = path
+    // Prefer immediate center if the live query already flushed; otherwise the effect waits.
+    requestAnimationFrame(() => {
+      if (pendingCenterPath.current === path && centerOn(path, 'auto')) {
+        pendingCenterPath.current = null
+      }
+    })
   }
 
-  function handleCreateKey(event: KeyboardEvent<HTMLInputElement>) {
+  function handleCreateKey(event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) {
     if (event.nativeEvent.isComposing) return
-    if (event.key === 'Enter') {
-      event.preventDefault()
-      void create()
-    } else if (event.key === 'Escape') {
+    if (event.key === 'Escape') {
       setCreating(false)
+      return
     }
+    if (event.key !== 'Enter') return
+    const isTextArea = event.currentTarget instanceof HTMLTextAreaElement
+    if (isTextArea && !event.ctrlKey && !event.metaKey) return
+    event.preventDefault()
+    void create()
   }
 
   function openSearch() {
@@ -505,7 +542,7 @@ export function LembrancasView() {
       </header>
 
       <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-        {ordered.length === 0 && !creating ? (
+        {ordered.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center text-sm text-zinc-500">
             <Layers size={32} className="text-zinc-700" />
             <p>Nenhuma lembrança ainda.</p>
@@ -528,47 +565,6 @@ export function LembrancasView() {
               onScroll={handleScroll}
               className="relative flex min-h-0 flex-1 items-center gap-8 overflow-x-auto px-[max(1.5rem,calc(50%-17rem))] py-10 snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
-              {creating && (
-                <div className="flex w-[min(34rem,92vw)] shrink-0 snap-center flex-col overflow-hidden rounded-2xl border border-sky-500/40 bg-zinc-900 shadow-xl shadow-black/40">
-                  <div className="space-y-3 p-4">
-                    <h2 className="text-base font-semibold tracking-tight">Nova lembrança</h2>
-                    <input
-                      autoFocus
-                      value={titleDraft}
-                      onChange={(e) => setTitleDraft(e.target.value)}
-                      onKeyDown={handleCreateKey}
-                      placeholder="Título do card…"
-                      spellCheck={false}
-                      className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
-                    />
-                    <input
-                      value={statusDraft}
-                      onChange={(e) => setStatusDraft(e.target.value)}
-                      onKeyDown={handleCreateKey}
-                      placeholder="Primeiro status…"
-                      spellCheck={false}
-                      className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
-                    />
-                  </div>
-                  <div className="flex justify-end gap-2 border-t border-zinc-800 bg-zinc-950/60 p-3">
-                    <button
-                      type="button"
-                      onClick={() => setCreating(false)}
-                      className="rounded-md px-3 py-1.5 text-sm text-zinc-400 hover:bg-zinc-800"
-                    >
-                      Cancelar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void create()}
-                      disabled={!titleDraft.trim() && !statusDraft.trim()}
-                      className="rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium hover:bg-sky-500 disabled:opacity-40"
-                    >
-                      Criar
-                    </button>
-                  </div>
-                </div>
-              )}
               {looped.map(({ item, key, set }) => {
                 const fallbackKey =
                   activeKey ?? (canLoop ? `1:${activePath ?? ordered[0]?.path}` : `0:${activePath ?? ordered[0]?.path}`)
@@ -591,9 +587,7 @@ export function LembrancasView() {
                     newStatusTick={isActive ? newStatusTick : 0}
                     command={command?.key === key ? command : null}
                     onActivate={() => {
-                      setActivePath(item.path)
-                      setActiveKey(key)
-                      centerOn(item.path)
+                      centerOn(item.path, 'smooth')
                       rootRef.current?.focus()
                     }}
                     onMenu={(event, meta) => openCardMenu(event, item, key, meta.fanOpen)}
@@ -603,29 +597,71 @@ export function LembrancasView() {
               })}
             </div>
 
-            {ordered.length > 0 && (
-              <div className="flex shrink-0 flex-col items-center gap-2 pb-4 pt-1">
-                {showDots ? (
-                  <div className="flex items-center gap-1.5">
-                    {ordered.map((item, index) => (
-                      <button
-                        key={item.path}
-                        type="button"
-                        title={item.title}
-                        onClick={() => jumpTo(item.path)}
-                        className={`size-1.5 rounded-full transition-colors ${
-                          index === activeIndex ? 'bg-sky-400' : 'bg-zinc-600 hover:bg-zinc-400'
-                        }`}
-                      />
-                    ))}
-                  </div>
-                ) : null}
-                <p className="text-[11px] tabular-nums text-zinc-500">
-                  {activeIndex + 1} / {ordered.length}
-                </p>
-              </div>
-            )}
+            <div className="flex shrink-0 flex-col items-center gap-2 pb-4 pt-1">
+              {showDots ? (
+                <div className="flex items-center gap-1.5">
+                  {ordered.map((item, index) => (
+                    <button
+                      key={item.path}
+                      type="button"
+                      title={item.title}
+                      onClick={() => jumpTo(item.path)}
+                      className={`size-1.5 rounded-full transition-colors ${
+                        index === activeIndex ? 'bg-sky-400' : 'bg-zinc-600 hover:bg-zinc-400'
+                      }`}
+                    />
+                  ))}
+                </div>
+              ) : null}
+              <p className="text-[11px] tabular-nums text-zinc-500">
+                {activeIndex + 1} / {ordered.length}
+              </p>
+            </div>
           </>
+        )}
+
+        {creating && (
+          <div className="absolute inset-0 z-40 flex items-center justify-center bg-zinc-950/70 px-4 backdrop-blur-[2px]">
+            <div className="flex h-[min(22rem,70vh)] w-[min(28rem,92vw)] flex-col overflow-hidden rounded-2xl border border-sky-500/40 bg-zinc-900 shadow-xl shadow-black/40">
+              <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
+                <h2 className="shrink-0 text-base font-semibold tracking-tight">Nova lembrança</h2>
+                <input
+                  autoFocus
+                  value={titleDraft}
+                  onChange={(e) => setTitleDraft(e.target.value)}
+                  onKeyDown={handleCreateKey}
+                  placeholder="Título do card…"
+                  spellCheck={false}
+                  className="w-full shrink-0 truncate rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
+                />
+                <textarea
+                  value={statusDraft}
+                  onChange={(e) => setStatusDraft(e.target.value)}
+                  onKeyDown={handleCreateKey}
+                  placeholder="Primeiro status…"
+                  spellCheck={false}
+                  className="min-h-0 w-full flex-1 resize-none rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
+                />
+              </div>
+              <div className="flex shrink-0 justify-end gap-2 border-t border-zinc-800 bg-zinc-950/60 p-3">
+                <button
+                  type="button"
+                  onClick={() => setCreating(false)}
+                  className="rounded-md px-3 py-1.5 text-sm text-zinc-400 hover:bg-zinc-800"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void create()}
+                  disabled={!titleDraft.trim() && !statusDraft.trim()}
+                  className="rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium hover:bg-sky-500 disabled:opacity-40"
+                >
+                  Criar
+                </button>
+              </div>
+            </div>
+          </div>
         )}
       </div>
     </div>
