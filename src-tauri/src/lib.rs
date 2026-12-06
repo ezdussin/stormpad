@@ -17,6 +17,24 @@ fn show_main_window(app: &AppHandle) {
   }
 }
 
+/// Ask the frontend to confirm quit when unsynced changes remain; JS calls `quit_app` to finish.
+#[cfg(desktop)]
+fn request_quit(app: &AppHandle) {
+  if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+    let _ = window.unminimize();
+    let _ = window.show();
+    let _ = window.set_focus();
+    let _ = window.eval("window.dispatchEvent(new Event('stormpad-quit-request'))");
+  } else {
+    app.exit(0);
+  }
+}
+
+#[tauri::command]
+fn quit_app(app: AppHandle) {
+  app.exit(0);
+}
+
 #[cfg(desktop)]
 fn create_tray(app: &tauri::App) -> tauri::Result<()> {
   let open = MenuItem::with_id(app, "open", "Abrir Stormpad", true, None::<&str>)?;
@@ -30,7 +48,7 @@ fn create_tray(app: &tauri::App) -> tauri::Result<()> {
     .show_menu_on_left_click(false)
     .on_menu_event(|app, event| match event.id.as_ref() {
       "open" => show_main_window(app),
-      "quit" => app.exit(0),
+      "quit" => request_quit(app),
       _ => {}
     })
     .on_tray_icon_event(|tray, event| {
@@ -52,6 +70,7 @@ pub fn run() {
 
   builder
     .plugin(tauri_plugin_opener::init())
+    .invoke_handler(tauri::generate_handler![quit_app])
     .setup(|app| {
       if cfg!(debug_assertions) {
         app.handle().plugin(

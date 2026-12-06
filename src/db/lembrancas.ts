@@ -18,10 +18,9 @@ function parseHistory(raw: unknown): LembrancaStatus[] {
     )
     .map((entry) => ({
       id: typeof entry.id === 'string' ? entry.id : crypto.randomUUID(),
-      status: String(entry.status).trim(),
+      status: String(entry.status),
       createdAt: parseTimestamp(entry.created_at ?? entry.createdAt),
     }))
-    .filter((entry) => entry.status)
 }
 
 export function parseLembranca(path: string, content: string): LembrancaMeta {
@@ -102,13 +101,30 @@ export function renameLembranca(path: string, title: string): Promise<void> {
   return updateLembranca(path, (meta) => ({ ...meta, title: title.trim() || 'Sem título' }))
 }
 
-export function appendLembrancaStatus(path: string, status: string): Promise<void> {
-  const trimmed = status.trim()
-  if (!trimmed) return Promise.resolve()
+export function appendLembrancaStatus(path: string, status = ''): Promise<void> {
   return updateLembranca(path, (meta) => ({
     ...meta,
-    history: [...meta.history, { id: crypto.randomUUID(), status: trimmed, createdAt: Date.now() }],
+    history: [...meta.history, { id: crypto.randomUUID(), status, createdAt: Date.now() }],
   }))
+}
+
+export function updateLembrancaStatus(path: string, entryId: string, status: string): Promise<void> {
+  return updateLembranca(path, (meta) => ({
+    ...meta,
+    history: meta.history.map((entry) => (entry.id === entryId ? { ...entry, status } : entry)),
+  }))
+}
+
+/** Removes one status. If none remain, the whole lembrança is deleted. */
+export async function removeLembrancaStatus(path: string, entryId: string): Promise<void> {
+  const item = await db.lembrancas.get(path)
+  if (!item || item.syncStatus === 'deleted') return
+  const history = item.history.filter((entry) => entry.id !== entryId)
+  if (history.length === 0) {
+    await deleteLembranca(path)
+    return
+  }
+  await updateLembranca(path, (meta) => ({ ...meta, history }))
 }
 
 export async function deleteLembranca(path: string): Promise<void> {

@@ -1,29 +1,154 @@
-import { ChevronLeft, ChevronRight, Layers, Plus } from 'lucide-react'
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import {
-  addLembranca,
-  deleteLembranca,
-  useLembrancas,
-} from '../../db/lembrancas'
+import { ChevronLeft, ChevronRight, Copy, History, Layers, Pencil, Plus, Search, Trash2, Type, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type UIEvent } from 'react'
+import type { Lembranca } from '../../db/db'
+import { addLembranca, deleteLembranca, removeLembrancaStatus, useLembrancas } from '../../db/lembrancas'
+import type { MenuEntry } from '../ContextMenu'
 import { ConfirmDialog } from '../Modal'
-import { LembrancaHistoryDrawer } from './LembrancaHistoryDrawer'
-import { LembrancaStackCard } from './LembrancaStackCard'
+import { useContextMenu } from '../useContextMenu'
+import { LembrancaStackCard, type CardCommand } from './LembrancaStackCard'
+
+type PendingRemove =
+  | { kind: 'all'; path: string; title: string }
+  | { kind: 'entry'; path: string; entryId: string; title: string; historyLength: number; isCurrent: boolean }
+
+const LOOP_SETS = 3
+const MAX_DOTS = 16
+
+function smoothstep(t: number): number {
+  const x = Math.min(1, Math.max(0, t))
+  return x * x * (3 - 2 * x)
+}
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  const tag = target.tagName
+  return tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable
+}
 
 export function LembrancasView() {
   const items = useLembrancas()
   const trackRef = useRef<HTMLDivElement>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
+  const jumping = useRef(false)
+  const focusFrame = useRef(0)
+  const activePathRef = useRef<string | null>(null)
+  const activeKeyRef = useRef<string | null>(null)
   const [activePath, setActivePath] = useState<string | null>(null)
-  const [historyPath, setHistoryPath] = useState<string | null>(null)
-  const [pendingDelete, setPendingDelete] = useState<string | null>(null)
+  const [activeKey, setActiveKey] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [titleDraft, setTitleDraft] = useState('')
   const [statusDraft, setStatusDraft] = useState('')
+  const [editTick, setEditTick] = useState(0)
+  const [newStatusTick, setNewStatusTick] = useState(0)
+  const [query, setQuery] = useState('')
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [command, setCommand] = useState<{ key: string; type: CardCommand; tick: number } | null>(null)
+  const [pendingRemove, setPendingRemove] = useState<PendingRemove | null>(null)
+  const menu = useContextMenu()
+  const commandTick = useRef(0)
 
-  const ordered = items ? [...items].reverse() : []
+  function sendCommand(key: string, type: CardCommand) {
+    commandTick.current += 1
+    setCommand({ key, type, tick: commandTick.current })
+  }
+
+  function openCardMenu(event: MouseEvent, item: Lembranca, key: string, fanOpen: boolean) {
+    const current = item.history[item.history.length - 1]
+    const entries: MenuEntry[] = [
+      { label: 'Editar status', icon: Pencil, onSelect: () => sendCommand(key, 'editStatus') },
+      { label: 'Editar título', icon: Type, onSelect: () => sendCommand(key, 'editTitle') },
+      { label: 'Novo status', icon: Plus, onSelect: () => sendCommand(key, 'newStatus') },
+      {
+        label: 'Copiar status',
+        icon: Copy,
+        disabled: !current?.status.trim(),
+        onSelect: () => {
+          if (current?.status) void navigator.clipboard.writeText(current.status)
+        },
+      },
+    ]
+    if (item.history.length > 1) {
+      entries.push({
+        label: fanOpen ? 'Fechar histórico' : 'Abrir histórico',
+        icon: History,
+        onSelect: () => sendCommand(key, 'toggleFan'),
+      })
+    }
+    entries.push(
+      'separator',
+      {
+        label: 'Remover um',
+        icon: Trash2,
+        disabled: !current,
+        onSelect: () => {
+          if (!current) return
+          setPendingRemove({
+            kind: 'entry',
+            path: item.path,
+            entryId: current.id,
+            title: item.title,
+            historyLength: item.history.length,
+            isCurrent: true,
+          })
+        },
+      },
+      {
+        label: 'Remover tudo',
+        icon: Trash2,
+        danger: true,
+        onSelect: () => setPendingRemove({ kind: 'all', path: item.path, title: item.title }),
+      },
+    )
+    menu.open(event, entries)
+  }
+
+  function requestRemove(item: Lembranca, target: 'one' | 'all' | string) {
+    if (target === 'all') {
+      setPendingRemove({ kind: 'all', path: item.path, title: item.title })
+      return
+    }
+    const entryId = target === 'one' ? item.history[item.history.length - 1]?.id : target
+    if (!entryId) return
+    const currentId = item.history[item.history.length - 1]?.id
+    setPendingRemove({
+      kind: 'entry',
+      path: item.path,
+      entryId,
+      title: item.title,
+      historyLength: item.history.length,
+      isCurrent: entryId === currentId,
+    })
+  }
+
+  const ordered = useMemo(() => (items ? [...items].reverse() : []), [items])
+  const canLoop = ordered.length > 1
+
+  const looped = useMemo(() => {
+    if (!ordered.length) return []
+    if (!canLoop) return ordered.map((item) => ({ item, key: `0:${item.path}`, set: 0 }))
+    return Array.from({ length: LOOP_SETS }, (_, set) =>
+      ordered.map((item) => ({ item, key: `${set}:${item.path}`, set })),
+    ).flat()
+  }, [ordered, canLoop])
+
   const activeIndex = Math.max(
     0,
     ordered.findIndex((item) => item.path === (activePath ?? ordered[0]?.path)),
   )
+
+  const searchHits = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    if (!q) return []
+    return ordered.filter((item) => {
+      const title = item.title.toLowerCase()
+      const status = item.history[item.history.length - 1]?.status.toLowerCase() ?? ''
+      return title.includes(q) || status.includes(q)
+    })
+  }, [ordered, query])
+
+  activePathRef.current = activePath
+  activeKeyRef.current = activeKey
 
   useEffect(() => {
     if (!items) return
@@ -38,17 +163,132 @@ export function LembrancasView() {
     }
   }, [items, activePath])
 
+  // Land on the middle copy so the user can scroll either way forever.
   useEffect(() => {
     const track = trackRef.current
     if (!track || !activePath) return
-    const card = track.querySelector(`[data-path="${CSS.escape(activePath)}"]`) as HTMLElement | null
-    card?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
-  }, [activePath])
+    const set = canLoop ? 1 : 0
+    const card = track.querySelector(`[data-loop-set="${set}"][data-path="${CSS.escape(activePath)}"]`) as HTMLElement | null
+    if (!card) return
+    jumping.current = true
+    card.scrollIntoView({ behavior: 'auto', inline: 'center', block: 'nearest' })
+    requestAnimationFrame(() => {
+      jumping.current = false
+      paintFocus()
+    })
+  }, [ordered.length, canLoop]) // eslint-disable-line react-hooks/exhaustive-deps -- recenter only when list size/loop mode changes
+
+  function paintFocus() {
+    const track = trackRef.current
+    if (!track) return
+    const mid = track.scrollLeft + track.clientWidth / 2
+    let best: { path: string; key: string; dist: number } | null = null
+
+    for (const card of track.querySelectorAll<HTMLElement>('[data-carousel-card]')) {
+      const path = card.dataset.path
+      const key = card.dataset.loopKey
+      if (!path || !key) continue
+
+      const half = card.offsetWidth / 2
+      const center = card.offsetLeft + half
+      const dist = Math.abs(center - mid)
+      const focus = smoothstep(1 - dist / (half * 1.4))
+      const scale = 0.82 + focus * 0.18
+      const opacity = 0.4 + focus * 0.6
+      const lift = (1 - focus) * 12
+
+      card.style.transform = `translateY(${lift}px) scale(${scale})`
+      card.style.opacity = String(opacity)
+      card.style.zIndex = String(Math.round(focus * 20))
+
+      const action = card.querySelector<HTMLElement>('[data-card-action]')
+      if (action) action.style.opacity = String(0.3 + focus * 0.7)
+
+      if (!best || dist < best.dist) best = { path, key, dist }
+    }
+
+    if (!best) return
+    if (best.path !== activePathRef.current) setActivePath(best.path)
+    if (best.key !== activeKeyRef.current) setActiveKey(best.key)
+  }
+
+  function scheduleFocusPaint() {
+    if (focusFrame.current) return
+    focusFrame.current = requestAnimationFrame(() => {
+      focusFrame.current = 0
+      paintFocus()
+    })
+  }
+
+  useEffect(() => {
+    scheduleFocusPaint()
+    return () => {
+      if (focusFrame.current) cancelAnimationFrame(focusFrame.current)
+    }
+  }, [looped.length, creating]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  function centerOn(path: string, behavior: ScrollBehavior = 'smooth') {
+    const track = trackRef.current
+    if (!track) return
+    const cards = [...track.querySelectorAll<HTMLElement>(`[data-path="${CSS.escape(path)}"]`)]
+    if (!cards.length) return
+    const mid = track.scrollLeft + track.clientWidth / 2
+    const nearest = cards.reduce((best, card) => {
+      const center = card.offsetLeft + card.offsetWidth / 2
+      const dist = Math.abs(center - mid)
+      return !best || dist < best.dist ? { card, dist } : best
+    }, null as { card: HTMLElement; dist: number } | null)
+    nearest?.card.scrollIntoView({ behavior, inline: 'center', block: 'nearest' })
+  }
+
+  function jumpTo(path: string) {
+    setActivePath(path)
+    setActiveKey(canLoop ? `1:${path}` : `0:${path}`)
+    setQuery('')
+    setSearchOpen(false)
+    requestAnimationFrame(() => centerOn(path, 'smooth'))
+    rootRef.current?.focus()
+  }
 
   function move(delta: -1 | 1) {
     if (!ordered.length) return
-    const next = Math.min(ordered.length - 1, Math.max(0, activeIndex + delta))
-    setActivePath(ordered[next].path)
+    const next = (activeIndex + delta + ordered.length) % ordered.length
+    const path = ordered[next].path
+    setActivePath(path)
+    setActiveKey(canLoop ? `1:${path}` : `0:${path}`)
+    centerOn(path)
+  }
+
+  function handleScroll(event: UIEvent<HTMLDivElement>) {
+    if (jumping.current) return
+    const track = event.currentTarget
+    scheduleFocusPaint()
+    if (!canLoop || ordered.length === 0) return
+
+    const cards = [...track.querySelectorAll<HTMLElement>('[data-loop-set="1"]')]
+    if (cards.length < ordered.length) return
+    const setWidth = cards[cards.length - 1].offsetLeft + cards[cards.length - 1].offsetWidth - cards[0].offsetLeft
+    if (setWidth <= 0) return
+
+    const leftEdge = track.scrollLeft
+    const rightEdge = leftEdge + track.clientWidth
+    const content = track.scrollWidth
+
+    if (leftEdge < setWidth * 0.35) {
+      jumping.current = true
+      track.scrollLeft += setWidth
+      requestAnimationFrame(() => {
+        jumping.current = false
+        scheduleFocusPaint()
+      })
+    } else if (rightEdge > content - setWidth * 0.35) {
+      jumping.current = true
+      track.scrollLeft -= setWidth
+      requestAnimationFrame(() => {
+        jumping.current = false
+        scheduleFocusPaint()
+      })
+    }
   }
 
   async function create() {
@@ -60,6 +300,8 @@ export function LembrancasView() {
     setStatusDraft('')
     setCreating(false)
     setActivePath(path)
+    setActiveKey(canLoop ? `1:${path}` : `0:${path}`)
+    requestAnimationFrame(() => centerOn(path, 'smooth'))
   }
 
   function handleCreateKey(event: KeyboardEvent<HTMLInputElement>) {
@@ -72,16 +314,158 @@ export function LembrancasView() {
     }
   }
 
+  function openSearch() {
+    setSearchOpen(true)
+    requestAnimationFrame(() => searchRef.current?.focus())
+  }
+
+  function handleViewKey(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.nativeEvent.isComposing || creating) return
+    if (isTypingTarget(event.target) && event.key !== 'Escape') return
+
+    if (event.key === '/' && !searchOpen) {
+      event.preventDefault()
+      openSearch()
+      return
+    }
+
+    if (searchOpen) {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setSearchOpen(false)
+        setQuery('')
+        rootRef.current?.focus()
+      }
+      return
+    }
+
+    if (!ordered.length) return
+
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault()
+      move(-1)
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault()
+      move(1)
+    } else if (event.key === 'Enter') {
+      event.preventDefault()
+      setEditTick((n) => n + 1)
+    } else if (event.key === 'n' || event.key === 'N') {
+      event.preventDefault()
+      setNewStatusTick((n) => n + 1)
+    }
+  }
+
+  const showDots = ordered.length > 0 && ordered.length <= MAX_DOTS
+
   return (
-    <div className="flex min-w-0 flex-1 flex-col">
+    <div
+      ref={rootRef}
+      tabIndex={0}
+      onKeyDown={handleViewKey}
+      className="flex min-w-0 flex-1 flex-col outline-none"
+    >
+      {menu.element}
+      {pendingRemove?.kind === 'all' && (
+        <ConfirmDialog
+          title="Remover lembrança"
+          message={`Excluir “${pendingRemove.title}” e todo o histórico de status?`}
+          confirmLabel="Remover tudo"
+          danger
+          onCancel={() => setPendingRemove(null)}
+          onConfirm={() => {
+            const path = pendingRemove.path
+            setPendingRemove(null)
+            void deleteLembranca(path)
+          }}
+        />
+      )}
+      {pendingRemove?.kind === 'entry' && (
+        <ConfirmDialog
+          title="Remover status"
+          message={
+            pendingRemove.historyLength <= 1
+              ? `Este é o único status de “${pendingRemove.title}”. Remover também exclui a lembrança.`
+              : pendingRemove.isCurrent
+                ? 'Remover o status atual? O anterior volta a ser o status ativo.'
+                : 'Remover este status do histórico?'
+          }
+          confirmLabel="Remover"
+          danger
+          onCancel={() => setPendingRemove(null)}
+          onConfirm={() => {
+            const { path, entryId } = pendingRemove
+            setPendingRemove(null)
+            void removeLembrancaStatus(path, entryId)
+          }}
+        />
+      )}
       <header className="flex items-center gap-2 border-b border-zinc-800 px-4 py-2.5">
         <h1 className="text-sm font-semibold">Lembranças</h1>
         <span className="text-xs text-zinc-500">{ordered.length}</span>
+        <div className="relative ml-2 min-w-0 flex-1 max-w-xs">
+          {searchOpen ? (
+            <div className="flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-950 px-2">
+              <Search size={14} className="shrink-0 text-zinc-500" />
+              <input
+                ref={searchRef}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Buscar título ou status…"
+                spellCheck={false}
+                className="min-w-0 flex-1 bg-transparent py-1.5 text-sm outline-none"
+              />
+              <button
+                type="button"
+                title="Fechar"
+                onClick={() => {
+                  setSearchOpen(false)
+                  setQuery('')
+                  rootRef.current?.focus()
+                }}
+                className="rounded p-0.5 text-zinc-500 hover:text-zinc-200"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          ) : null}
+          {searchOpen && query.trim() && (
+            <div className="absolute top-full z-30 mt-1 max-h-64 w-full overflow-y-auto rounded-md border border-zinc-700 bg-zinc-900 py-1 shadow-xl shadow-black/40">
+              {searchHits.length === 0 ? (
+                <p className="px-3 py-2 text-xs text-zinc-500">Nenhum resultado</p>
+              ) : (
+                searchHits.map((item) => {
+                  const status = item.history[item.history.length - 1]?.status.trim()
+                  return (
+                    <button
+                      key={item.path}
+                      type="button"
+                      onClick={() => jumpTo(item.path)}
+                      className="flex w-full flex-col gap-0.5 px-3 py-2 text-left hover:bg-zinc-800"
+                    >
+                      <span className="truncate text-sm text-zinc-100">{item.title}</span>
+                      {status ? <span className="truncate text-xs text-zinc-500">{status}</span> : null}
+                    </button>
+                  )
+                })
+              )}
+            </div>
+          )}
+        </div>
         <div className="ml-auto flex items-center gap-1">
           <button
             type="button"
-            title="Anterior"
-            disabled={activeIndex <= 0}
+            title="Buscar (/)"
+            disabled={ordered.length === 0}
+            onClick={openSearch}
+            className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-30"
+          >
+            <Search size={16} />
+          </button>
+          <button
+            type="button"
+            title="Anterior (←)"
+            disabled={ordered.length === 0}
             onClick={() => move(-1)}
             className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-30"
           >
@@ -89,8 +473,8 @@ export function LembrancasView() {
           </button>
           <button
             type="button"
-            title="Próxima"
-            disabled={activeIndex >= ordered.length - 1}
+            title="Próxima (→)"
+            disabled={ordered.length === 0}
             onClick={() => move(1)}
             className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-30"
           >
@@ -112,8 +496,8 @@ export function LembrancasView() {
             <Layers size={32} className="text-zinc-700" />
             <p>Nenhuma lembrança ainda.</p>
             <p className="max-w-sm text-xs text-zinc-600">
-              Cada card guarda um histórico de status empilhado. Use o carousel para navegar e o campo para registrar o
-              próximo passo.
+              Clique no card de trás para abrir o histórico em leque. Remova status um a um — o card só some quando o
+              histórico ficar vazio.
             </p>
             <button
               type="button"
@@ -124,32 +508,35 @@ export function LembrancasView() {
             </button>
           </div>
         ) : (
-          <div
-            ref={trackRef}
-            className="flex h-full items-center gap-6 overflow-x-auto px-[max(1rem,calc(50%-11rem))] py-8 scroll-smooth snap-x snap-mandatory [scrollbar-width:thin]"
-          >
-            {creating && (
-              <div className="flex h-[28rem] w-[min(22rem,85vw)] shrink-0 snap-center flex-col justify-end">
-                <div className="space-y-3 rounded-xl border border-sky-500/40 bg-zinc-950 p-4">
-                  <h2 className="text-sm font-semibold">Nova lembrança</h2>
-                  <input
-                    autoFocus
-                    value={titleDraft}
-                    onChange={(e) => setTitleDraft(e.target.value)}
-                    onKeyDown={handleCreateKey}
-                    placeholder="Título do card…"
-                    spellCheck={false}
-                    className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm outline-none focus:border-sky-500"
-                  />
-                  <input
-                    value={statusDraft}
-                    onChange={(e) => setStatusDraft(e.target.value)}
-                    onKeyDown={handleCreateKey}
-                    placeholder="Primeiro status…"
-                    spellCheck={false}
-                    className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm outline-none focus:border-sky-500"
-                  />
-                  <div className="flex justify-end gap-2">
+          <>
+            <div
+              ref={trackRef}
+              onScroll={handleScroll}
+              className="flex min-h-0 flex-1 items-center gap-8 overflow-x-auto px-[max(1.5rem,calc(50%-17rem))] py-10 snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            >
+              {creating && (
+                <div className="flex w-[min(34rem,92vw)] shrink-0 snap-center flex-col overflow-hidden rounded-2xl border border-sky-500/40 bg-zinc-900 shadow-xl shadow-black/40">
+                  <div className="space-y-3 p-4">
+                    <h2 className="text-base font-semibold tracking-tight">Nova lembrança</h2>
+                    <input
+                      autoFocus
+                      value={titleDraft}
+                      onChange={(e) => setTitleDraft(e.target.value)}
+                      onKeyDown={handleCreateKey}
+                      placeholder="Título do card…"
+                      spellCheck={false}
+                      className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
+                    />
+                    <input
+                      value={statusDraft}
+                      onChange={(e) => setStatusDraft(e.target.value)}
+                      onKeyDown={handleCreateKey}
+                      placeholder="Primeiro status…"
+                      spellCheck={false}
+                      className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
+                    />
+                  </div>
+                  <div className="flex justify-end gap-2 border-t border-zinc-800 bg-zinc-950/60 p-3">
                     <button
                       type="button"
                       onClick={() => setCreating(false)}
@@ -167,40 +554,59 @@ export function LembrancasView() {
                     </button>
                   </div>
                 </div>
+              )}
+              {looped.map(({ item, key, set }) => {
+                const fallbackKey =
+                  activeKey ?? (canLoop ? `1:${activePath ?? ordered[0]?.path}` : `0:${activePath ?? ordered[0]?.path}`)
+                const isActive = key === fallbackKey
+                return (
+                  <LembrancaStackCard
+                    key={key}
+                    item={item}
+                    loopSet={set}
+                    loopKey={key}
+                    active={isActive}
+                    editTick={isActive ? editTick : 0}
+                    newStatusTick={isActive ? newStatusTick : 0}
+                    command={command?.key === key ? command : null}
+                    onActivate={() => {
+                      setActivePath(item.path)
+                      setActiveKey(key)
+                      centerOn(item.path)
+                      rootRef.current?.focus()
+                    }}
+                    onMenu={(event, meta) => openCardMenu(event, item, key, meta.fanOpen)}
+                    onRequestRemove={(target) => requestRemove(item, target)}
+                  />
+                )
+              })}
+            </div>
+
+            {ordered.length > 0 && (
+              <div className="flex shrink-0 flex-col items-center gap-2 pb-4 pt-1">
+                {showDots ? (
+                  <div className="flex items-center gap-1.5">
+                    {ordered.map((item, index) => (
+                      <button
+                        key={item.path}
+                        type="button"
+                        title={item.title}
+                        onClick={() => jumpTo(item.path)}
+                        className={`size-1.5 rounded-full transition-colors ${
+                          index === activeIndex ? 'bg-sky-400' : 'bg-zinc-600 hover:bg-zinc-400'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                ) : null}
+                <p className="text-[11px] tabular-nums text-zinc-500">
+                  {activeIndex + 1} / {ordered.length}
+                </p>
               </div>
             )}
-            {ordered.map((item) => (
-              <LembrancaStackCard
-                key={item.path}
-                item={item}
-                active={item.path === (activePath ?? ordered[0]?.path)}
-                onActivate={() => setActivePath(item.path)}
-                onOpenHistory={() => setHistoryPath(item.path)}
-                onDelete={() => setPendingDelete(item.path)}
-              />
-            ))}
-          </div>
+          </>
         )}
       </div>
-
-      {historyPath && <LembrancaHistoryDrawer path={historyPath} onClose={() => setHistoryPath(null)} />}
-      {pendingDelete && (
-        <ConfirmDialog
-          title="Excluir lembrança"
-          danger
-          confirmLabel="Excluir"
-          message={
-            <p className="text-zinc-300">
-              Excluir esta lembrança e todo o histórico de status? Ela também será removida do GitHub no próximo sync.
-            </p>
-          }
-          onConfirm={() => {
-            void deleteLembranca(pendingDelete)
-            setPendingDelete(null)
-          }}
-          onCancel={() => setPendingDelete(null)}
-        />
-      )}
     </div>
   )
 }

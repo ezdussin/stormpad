@@ -14,6 +14,7 @@ import {
 import { useEffect, useState } from 'react'
 import { clearRepoConfig, getSetting, setSetting, type RepoConfig } from '../db/settings'
 import { SyncContext } from '../sync/SyncContext'
+import { useLeaveGuard } from '../sync/useLeaveGuard'
 import { usePendingSync } from '../sync/usePendingSync'
 import { useSync, type SyncState } from '../sync/useSync'
 import { DatabaseSection } from './database/DatabaseSection'
@@ -91,6 +92,8 @@ export function AppShell({ config }: { config: RepoConfig }) {
 
   const fullySynced = state.status === 'idle' && online && pending.total === 0 && Boolean(state.lastSyncAt)
   const label = `${syncLabel(state, pending.total, pending.conflicts, online)} · Ctrl+S`
+  const leaveBlocked = pending.total > 0 || state.status === 'syncing'
+  const { confirmQuit, cancelQuit, confirmQuitAndExit } = useLeaveGuard(leaveBlocked)
 
   return (
     <SyncContext.Provider value={syncValue}>
@@ -168,6 +171,14 @@ export function AppShell({ config }: { config: RepoConfig }) {
             <p className="text-zinc-300">
               Remover o token deste dispositivo e voltar à tela de conexão? As notas locais continuam salvas aqui; você
               precisará colar o token de novo para sincronizar.
+              {leaveBlocked && (
+                <>
+                  {' '}
+                  <strong className="text-amber-200">
+                    Ainda há alterações aguardando sync — sincronize (Ctrl+S) antes se quiser enviá-las ao GitHub.
+                  </strong>
+                </>
+              )}
             </p>
           }
           onConfirm={() => {
@@ -175,6 +186,23 @@ export function AppShell({ config }: { config: RepoConfig }) {
             void clearRepoConfig()
           }}
           onCancel={() => setConfirmDisconnect(false)}
+        />
+      )}
+      {confirmQuit && (
+        <ConfirmDialog
+          title="Sair sem sincronizar?"
+          danger
+          confirmLabel="Sair mesmo assim"
+          message={
+            <p className="text-zinc-300">
+              {state.status === 'syncing'
+                ? 'Há uma sincronização em andamento.'
+                : `Há ${pending.total} alteração(ões) ainda não enviada(s) ao GitHub.`}{' '}
+              Se sair agora, elas ficam só neste dispositivo até o próximo sync.
+            </p>
+          }
+          onConfirm={confirmQuitAndExit}
+          onCancel={cancelQuit}
         />
       )}
     </SyncContext.Provider>

@@ -1,9 +1,12 @@
-import { History, Trash2 } from 'lucide-react'
-import { useState, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react'
+import { Plus, Trash2, X } from 'lucide-react'
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import type { Lembranca } from '../../db/db'
-import { appendLembrancaStatus } from '../../db/lembrancas'
-
-const VISIBLE_STACK = 5
+import {
+  appendLembrancaStatus,
+  removeLembrancaStatus,
+  renameLembranca,
+  updateLembrancaStatus,
+} from '../../db/lembrancas'
 
 function dateLabel(timestamp: number): string {
   const date = new Date(timestamp)
@@ -13,154 +16,341 @@ function dateLabel(timestamp: number): string {
   return date.toLocaleDateString([], { day: 'numeric', month: 'short' })
 }
 
+export type CardCommand = 'editStatus' | 'editTitle' | 'newStatus' | 'toggleFan'
+
 interface LembrancaStackCardProps {
   item: Lembranca
   active: boolean
+  loopSet?: number
+  loopKey?: string
+  editTick?: number
+  newStatusTick?: number
+  command?: { type: CardCommand; tick: number } | null
   onActivate: () => void
-  onOpenHistory: () => void
-  onDelete: () => void
+  onMenu: (event: MouseEvent, meta: { fanOpen: boolean }) => void
+  onRequestRemove: (target: 'one' | 'all' | string) => void
 }
 
-export function LembrancaStackCard({ item, active, onActivate, onOpenHistory, onDelete }: LembrancaStackCardProps) {
-  const [draft, setDraft] = useState('')
+export function LembrancaStackCard({
+  item,
+  active,
+  loopSet = 0,
+  loopKey,
+  editTick = 0,
+  newStatusTick = 0,
+  command = null,
+  onActivate,
+  onMenu,
+  onRequestRemove,
+}: LembrancaStackCardProps) {
   const history = item.history
-  const visible = history.slice(-VISIBLE_STACK)
-  const hiddenCount = Math.max(0, history.length - visible.length)
   const current = history[history.length - 1]
+  const previous = history.length > 1 ? history[history.length - 2] : null
 
-  async function submit(event?: FormEvent) {
-    event?.preventDefault()
-    const status = draft.trim()
-    if (!status) return
-    setDraft('')
-    await appendLembrancaStatus(item.path, status)
+  const [statusDraft, setStatusDraft] = useState(current?.status ?? '')
+  const [titleDraft, setTitleDraft] = useState(item.title)
+  const [editingStatus, setEditingStatus] = useState(false)
+  const [editingTitle, setEditingTitle] = useState(false)
+  const [fanOpen, setFanOpen] = useState(false)
+
+  const statusRef = useRef<HTMLTextAreaElement>(null)
+  const titleRef = useRef<HTMLInputElement>(null)
+  const lastCommandTick = useRef(0)
+
+  useEffect(() => {
+    if (!editingStatus) setStatusDraft(current?.status ?? '')
+  }, [current?.id, current?.status, editingStatus])
+
+  useEffect(() => {
+    if (!editingTitle) setTitleDraft(item.title)
+  }, [item.title, editingTitle])
+
+  useEffect(() => {
+    if (active) return
+    setFanOpen(false)
+    setEditingTitle(false)
+    if (editingStatus) {
+      setEditingStatus(false)
+      if (!statusDraft.trim() && current && !current.status.trim()) {
+        void removeLembrancaStatus(item.path, current.id)
+      }
+    }
+  }, [active]) // eslint-disable-line react-hooks/exhaustive-deps -- close editors when card leaves focus
+
+  useEffect(() => {
+    if (!editingStatus) return
+    const el = statusRef.current
+    if (!el) return
+    el.focus()
+    el.setSelectionRange(el.value.length, el.value.length)
+  }, [editingStatus, current?.id])
+
+  useEffect(() => {
+    if (!editingTitle) return
+    titleRef.current?.focus()
+    titleRef.current?.select()
+  }, [editingTitle])
+
+  async function commitStatus() {
+    const next = statusDraft
+    setEditingStatus(false)
+    if (!current) {
+      if (!next.trim()) return
+      await appendLembrancaStatus(item.path, next)
+      return
+    }
+    if (!next.trim()) {
+      await removeLembrancaStatus(item.path, current.id)
+      return
+    }
+    if (next === current.status) return
+    await updateLembrancaStatus(item.path, current.id, next)
   }
 
-  function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+  async function commitTitle() {
+    setEditingTitle(false)
+    const next = titleDraft.trim() || 'Sem título'
+    setTitleDraft(next)
+    if (next !== item.title) await renameLembranca(item.path, next)
+  }
+
+  async function createStatus() {
+    onActivate()
+    setFanOpen(false)
+    if (editingStatus && current) await updateLembrancaStatus(item.path, current.id, statusDraft)
+    await appendLembrancaStatus(item.path, '')
+    setStatusDraft('')
+    setEditingStatus(true)
+  }
+
+  function startEditStatus() {
+    setFanOpen(false)
+    setStatusDraft(current?.status ?? '')
+    setEditingStatus(true)
+  }
+
+  function startEditTitle() {
+    setFanOpen(false)
+    setEditingTitle(true)
+  }
+
+  useEffect(() => {
+    if (!active || !editTick) return
+    startEditStatus()
+  }, [editTick]) // eslint-disable-line react-hooks/exhaustive-deps -- tick-driven keyboard trigger
+
+  useEffect(() => {
+    if (!active || !newStatusTick) return
+    void createStatus()
+  }, [newStatusTick]) // eslint-disable-line react-hooks/exhaustive-deps -- tick-driven keyboard trigger
+
+  useEffect(() => {
+    if (!command || command.tick === lastCommandTick.current) return
+    lastCommandTick.current = command.tick
+    if (command.type === 'editStatus') startEditStatus()
+    else if (command.type === 'editTitle') startEditTitle()
+    else if (command.type === 'newStatus') void createStatus()
+    else if (command.type === 'toggleFan') {
+      onActivate()
+      setFanOpen((open) => !open)
+    }
+  }, [command]) // eslint-disable-line react-hooks/exhaustive-deps -- command tick from parent menu
+
+  async function addStatus(event: MouseEvent) {
+    event.stopPropagation()
+    await createStatus()
+  }
+
+  function handleStatusKey(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.nativeEvent.isComposing) return
-    if (event.key === 'Enter') {
+    if (event.key === 'Escape') {
       event.preventDefault()
-      void submit()
+      setEditingStatus(false)
+      if (current && !current.status.trim() && !statusDraft.trim()) {
+        void removeLembrancaStatus(item.path, current.id)
+        return
+      }
+      setStatusDraft(current?.status ?? '')
     }
   }
 
-  function handleDelete(event: MouseEvent) {
-    event.stopPropagation()
-    onDelete()
+  function handleTitleKey(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.nativeEvent.isComposing) return
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      void commitTitle()
+    } else if (event.key === 'Escape') {
+      event.preventDefault()
+      setTitleDraft(item.title)
+      setEditingTitle(false)
+    }
   }
 
-  return (
-    <article
-      data-path={item.path}
-      onClick={onActivate}
-      className={`relative flex h-[28rem] w-[min(22rem,85vw)] shrink-0 snap-center flex-col transition-transform duration-300 ${
-        active ? 'scale-100 opacity-100' : 'scale-[0.94] opacity-70'
-      }`}
-    >
-      <div className="relative flex min-h-0 flex-1 items-center justify-center [perspective:1200px]">
-        <div className="relative h-72 w-full [transform-style:preserve-3d]">
-          {hiddenCount > 0 && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation()
-                onOpenHistory()
-              }}
-              className="absolute inset-x-4 top-0 flex h-full items-start justify-center pt-3 text-[11px] text-zinc-500 hover:text-zinc-300"
-              style={{ transform: `translateZ(-${(VISIBLE_STACK + 1) * 18}px) translateY(-${(VISIBLE_STACK + 1) * 10}px) scale(0.86)` }}
-            >
-              +{hiddenCount} no histórico — ver tudo
-            </button>
-          )}
-          {visible.map((entry, index) => {
-            const depth = visible.length - 1 - index
-            const isFront = depth === 0
-            return (
-              <button
-                type="button"
-                key={entry.id}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  if (!isFront) onOpenHistory()
-                  else onActivate()
-                }}
-                className={`absolute inset-x-0 top-0 rounded-2xl border px-4 py-4 text-left shadow-xl shadow-black/40 transition-transform duration-300 ${
-                  isFront
-                    ? 'border-sky-500/50 bg-zinc-900'
-                    : 'border-zinc-700/80 bg-zinc-900/90 hover:border-zinc-500'
-                }`}
-                style={{
-                  height: '16.5rem',
-                  transform: `translateZ(-${depth * 18}px) translateY(-${depth * 10}px) scale(${1 - depth * 0.035})`,
-                  opacity: Math.max(0.35, 1 - depth * 0.18),
-                  zIndex: index + 1,
-                }}
-              >
-                <p className={`text-[11px] tracking-wide uppercase ${isFront ? 'text-sky-400' : 'text-zinc-500'}`}>
-                  {isFront ? 'Status atual' : 'Histórico'}
-                </p>
-                <p className={`mt-3 text-lg leading-snug break-words ${isFront ? 'font-semibold text-zinc-50' : 'text-zinc-300'}`}>
-                  {entry.status}
-                </p>
-                <p className="absolute right-4 bottom-4 left-4 text-[11px] text-zinc-500">{dateLabel(entry.createdAt)}</p>
-              </button>
-            )
-          })}
-          {history.length === 0 && (
-            <div className="absolute inset-x-0 top-0 flex h-[16.5rem] items-center justify-center rounded-2xl border border-dashed border-zinc-700 bg-zinc-900/60 px-4 text-center text-sm text-zinc-500">
-              Sem status ainda. Registre o primeiro abaixo.
-            </div>
-          )}
-        </div>
-      </div>
+  const fanEntries = [...history].reverse()
 
-      <div className="mt-3 space-y-2 rounded-xl border border-zinc-800 bg-zinc-950/80 p-3">
-        <div className="flex items-start gap-2">
-          <div className="min-w-0 flex-1">
-            <h2 className="truncate text-sm font-semibold text-zinc-100">{item.title}</h2>
-            <p className="text-[11px] text-zinc-500">
-              {history.length} status · atual {current ? dateLabel(current.createdAt) : '—'}
-            </p>
-          </div>
+  return (
+    <div
+      data-path={item.path}
+      data-loop-set={loopSet}
+      data-loop-key={loopKey}
+      data-carousel-card=""
+      onContextMenu={(event) => {
+        onActivate()
+        onMenu(event, { fanOpen })
+      }}
+      className="flex w-[min(34rem,92vw)] shrink-0 snap-center items-stretch gap-2 origin-center will-change-transform"
+    >
+      <div className="relative w-[calc(100%-2.75rem)]">
+        {(previous || history.length > 1) && !fanOpen && (
           <button
             type="button"
-            title="Ver histórico"
+            title="Abrir histórico"
             onClick={(e) => {
               e.stopPropagation()
-              onOpenHistory()
+              onActivate()
+              setFanOpen(true)
             }}
-            className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
-          >
-            <History size={14} />
-          </button>
-          <button
-            type="button"
-            title="Excluir"
-            onClick={handleDelete}
-            className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-red-400"
-          >
-            <Trash2 size={14} />
-          </button>
-        </div>
-        <form onSubmit={(e) => void submit(e)} className="flex gap-2">
-          <input
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={handleKeyDown}
-            onFocus={onActivate}
-            placeholder="Novo status…"
-            spellCheck={false}
-            className="min-w-0 flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm outline-none focus:border-sky-500"
+            className="absolute inset-x-2 top-0 bottom-3 translate-y-[-10px] rounded-2xl border border-zinc-700/80 bg-zinc-950/80 opacity-45 shadow-lg shadow-black/20 transition-opacity duration-300 hover:opacity-70"
           />
-          <button
-            type="submit"
-            disabled={!draft.trim()}
-            className="rounded-lg bg-sky-600 px-3 py-2 text-sm font-medium hover:bg-sky-500 disabled:opacity-40"
+        )}
+
+        {!fanOpen ? (
+          <article
+            onClick={onActivate}
+            data-card-face=""
+            className={`relative z-10 flex h-[22rem] flex-col items-stretch rounded-2xl border px-4 py-3 shadow-xl shadow-black/40 ${
+              active ? 'border-sky-500/45 bg-zinc-900' : 'border-zinc-700 bg-zinc-900/90'
+            }`}
           >
-            +
-          </button>
-        </form>
+            <div className="flex w-full items-start justify-start gap-2">
+              {editingTitle ? (
+                <input
+                  ref={titleRef}
+                  value={titleDraft}
+                  onChange={(e) => setTitleDraft(e.target.value)}
+                  onBlur={() => void commitTitle()}
+                  onKeyDown={handleTitleKey}
+                  onClick={(e) => e.stopPropagation()}
+                  spellCheck={false}
+                  className="min-w-0 w-full bg-transparent text-left text-sm font-semibold text-zinc-50 outline-none"
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onActivate()
+                    setEditingTitle(true)
+                  }}
+                  className="min-w-0 w-full truncate text-left text-sm font-semibold text-zinc-50 hover:text-sky-200"
+                  title="Editar título"
+                >
+                  {item.title}
+                </button>
+              )}
+            </div>
+
+            {editingStatus ? (
+              <textarea
+                ref={statusRef}
+                value={statusDraft}
+                onChange={(e) => setStatusDraft(e.target.value)}
+                onBlur={() => void commitStatus()}
+                onKeyDown={handleStatusKey}
+                onClick={(e) => e.stopPropagation()}
+                placeholder="Escreva o status…"
+                spellCheck={false}
+                className="mt-2 h-full min-h-0 w-full flex-1 resize-none bg-transparent text-left text-[15px] leading-snug font-semibold text-zinc-50 outline-none"
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onActivate()
+                  setStatusDraft(current?.status ?? '')
+                  setEditingStatus(true)
+                }}
+                className="mt-2 flex min-h-0 w-full flex-1 items-start justify-start self-stretch text-left text-[16px] leading-snug font-semibold break-words whitespace-pre-wrap text-zinc-50"
+              >
+                {current?.status.trim() || <span className="font-normal text-zinc-500">Clique para editar…</span>}
+              </button>
+            )}
+
+            <p className="mt-auto pt-2 shrink-0 text-left text-[11px] text-zinc-500">
+              {current ? dateLabel(current.createdAt) : '—'}
+              {history.length > 1 ? ` · ${history.length} status` : ''}
+            </p>
+          </article>
+        ) : (
+          <div
+            className="relative z-10 flex h-[22rem] flex-col overflow-hidden rounded-2xl border border-zinc-700 bg-zinc-950 shadow-xl shadow-black/40"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2 border-b border-zinc-800 px-3 py-2">
+              <p className="min-w-0 flex-1 truncate text-xs font-medium text-zinc-400">
+                Histórico · {item.title}
+              </p>
+              <button
+                type="button"
+                title="Fechar"
+                onClick={() => setFanOpen(false)}
+                className="rounded-md p-1 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+              >
+                <X size={14} />
+              </button>
+            </div>
+            <div className="flex-1 space-y-2 overflow-y-auto px-3 py-3 [scrollbar-width:thin]">
+              {fanEntries.map((entry, index) => {
+                const isCurrent = index === 0
+                return (
+                  <div
+                    key={entry.id}
+                    className={`flex items-start gap-2 rounded-xl border px-3 py-2.5 ${
+                      isCurrent ? 'border-sky-500/40 bg-sky-500/5' : 'border-zinc-800 bg-zinc-900/80'
+                    }`}
+                    style={{ transform: `translateX(${Math.min(index, 4) * 4}px)` }}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 text-[10px] text-zinc-500">
+                        {isCurrent && <span className="font-medium text-sky-400">Atual</span>}
+                        <span>{dateLabel(entry.createdAt)}</span>
+                      </div>
+                      <p className="mt-1 text-sm leading-snug break-words whitespace-pre-wrap text-zinc-100">
+                        {entry.status.trim() || <span className="text-zinc-500">Vazio</span>}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      title="Remover este status"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        onRequestRemove(entry.id)
+                      }}
+                      className="shrink-0 rounded-md p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-red-400"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                )
+              })}
+            </div>
+            <p className="border-t border-zinc-800 px-3 py-2 text-[10px] text-zinc-600">
+              Remova cada status. O card só some quando o histórico ficar vazio.
+            </p>
+          </div>
+        )}
       </div>
-    </article>
+
+      <button
+        type="button"
+        title="Novo status"
+        data-card-action=""
+        onClick={(e) => void addStatus(e)}
+        className="flex w-10 shrink-0 items-center justify-center self-stretch rounded-xl border border-zinc-700 bg-zinc-900 text-zinc-400 transition-colors duration-300 hover:border-sky-500/50 hover:bg-zinc-800 hover:text-sky-300"
+      >
+        <Plus size={18} />
+      </button>
+    </div>
   )
 }
