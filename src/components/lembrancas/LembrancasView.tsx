@@ -333,8 +333,8 @@ export function LembrancasView() {
   async function create() {
     const title = titleDraft.trim()
     const status = statusDraft.trim()
-    if (!title && !status) return
-    const path = await addLembranca(title || 'Sem título', status || 'Criado')
+    if (!title) return
+    const path = await addLembranca(title, status)
     setTitleDraft('')
     setStatusDraft('')
     setCreating(false)
@@ -654,7 +654,7 @@ export function LembrancasView() {
                 <button
                   type="button"
                   onClick={() => void create()}
-                  disabled={!titleDraft.trim() && !statusDraft.trim()}
+                  disabled={!titleDraft.trim()}
                   className="rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium hover:bg-sky-500 disabled:opacity-40"
                 >
                   Criar

@@ -60,15 +60,13 @@ export function useLembrancas(): Lembranca[] | undefined {
   )
 }
 
-export async function addLembranca(title: string, initialStatus: string): Promise<string> {
+export async function addLembranca(title: string, initialStatus = ''): Promise<string> {
   const now = new Date()
   const status = initialStatus.trim()
   const meta: LembrancaMeta = {
     id: crypto.randomUUID(),
     title: title.trim() || 'Sem título',
-    history: status
-      ? [{ id: crypto.randomUUID(), status, createdAt: now.getTime() }]
-      : [],
+    history: [{ id: crypto.randomUUID(), status, createdAt: now.getTime() }],
     createdAt: now.getTime(),
   }
   const path = `${datedBasePath('lembrancas', now)}.json`
