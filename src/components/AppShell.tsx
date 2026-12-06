@@ -4,9 +4,10 @@ import {
   CloudOff,
   Database,
   FileText,
+  FolderKanban,
   Images,
+  Layers,
   LogOut,
-  MessageSquare,
   RefreshCw,
   type LucideIcon,
 } from 'lucide-react'
@@ -17,18 +18,26 @@ import { usePendingSync } from '../sync/usePendingSync'
 import { useSync, type SyncState } from '../sync/useSync'
 import { DatabaseSection } from './database/DatabaseSection'
 import { GalleryView } from './gallery/GalleryView'
+import { LembrancasView } from './lembrancas/LembrancasView'
 import { MemoriesView } from './memories/MemoriesView'
 import { ConfirmDialog } from './Modal'
 import { NotesShell } from './NotesShell'
 
-type Section = 'notes' | 'memories' | 'gallery' | 'databases'
+type Section = 'notes' | 'kanban' | 'lembrancas' | 'gallery' | 'databases'
 
 const SECTIONS: { id: Section; label: string; icon: LucideIcon }[] = [
   { id: 'notes', label: 'Notas', icon: FileText },
-  { id: 'memories', label: 'Lembranças', icon: MessageSquare },
+  { id: 'kanban', label: 'Kanban', icon: FolderKanban },
+  { id: 'lembrancas', label: 'Lembranças', icon: Layers },
   { id: 'gallery', label: 'Galeria', icon: Images },
   { id: 'databases', label: 'Bancos de dados', icon: Database },
 ]
+
+function normalizeSection(value: string | null): Section {
+  if (value === 'memories') return 'kanban'
+  if (SECTIONS.some((section) => section.id === value)) return value as Section
+  return 'notes'
+}
 
 function syncLabel(state: SyncState, pending: number, conflicts: number, online: boolean): string {
   if (state.status === 'syncing') return 'Sincronizando…'
@@ -53,8 +62,11 @@ export function AppShell({ config }: { config: RepoConfig }) {
   const [confirmDisconnect, setConfirmDisconnect] = useState(false)
   const [online, setOnline] = useState(() => navigator.onLine)
   const savedSection = useLiveQuery(async () => (await getSetting('section')) ?? null, [], 'loading' as const)
-  const section: Section | null =
-    savedSection === 'loading' ? null : SECTIONS.some((s) => s.id === savedSection) ? (savedSection as Section) : 'notes'
+  const section: Section | null = savedSection === 'loading' ? null : normalizeSection(savedSection)
+
+  useEffect(() => {
+    if (savedSection === 'memories') void setSetting('section', 'kanban')
+  }, [savedSection])
 
   useEffect(() => {
     const on = () => setOnline(true)
@@ -139,7 +151,8 @@ export function AppShell({ config }: { config: RepoConfig }) {
 
           <div className="flex min-w-0 flex-1">
             {section === 'notes' && <NotesShell config={config} />}
-            {section === 'memories' && <MemoriesView />}
+            {section === 'kanban' && <MemoriesView />}
+            {section === 'lembrancas' && <LembrancasView />}
             {section === 'gallery' && <GalleryView />}
             {section === 'databases' && <DatabaseSection />}
           </div>

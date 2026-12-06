@@ -3,6 +3,7 @@ import type { Table } from 'dexie'
 import { db, type TextFile } from '../db/db'
 import { parseDatabaseRow, parseDatabaseSchema } from '../db/databases'
 import { parseGalleryItem } from '../db/gallery'
+import { parseLembranca } from '../db/lembrancas'
 import { BOARD_PATH, parseBoard, parseMemory } from '../db/memories'
 import { setSetting, type RepoConfig } from '../db/settings'
 import { base64ToBlob, base64ToUtf8, blobToBase64, utf8ToBase64 } from '../lib/base64'
@@ -47,6 +48,12 @@ const textCollections: TextCollection[] = [
     matches: (path) => path === BOARD_PATH,
     derive: parseBoard,
     onConflict: 'keepLocal',
+  },
+  {
+    table: db.lembrancas as unknown as Table<TextFile, string>,
+    matches: (path) => path.startsWith('lembrancas/') && path.endsWith('.json'),
+    derive: parseLembranca,
+    onConflict: 'copy',
   },
   {
     table: db.gallery as unknown as Table<TextFile, string>,

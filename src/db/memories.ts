@@ -4,7 +4,7 @@ import { parseFrontmatter, stripFrontmatter, unquote } from '../lib/frontmatter'
 import { datedBasePath } from '../lib/paths'
 import { db, type Memory, type MemoryList } from './db'
 
-type MemoryMeta = Pick<Memory, 'id' | 'body' | 'pinned' | 'listId' | 'createdAt' | 'editedAt'>
+type MemoryMeta = Pick<Memory, 'id' | 'body' | 'description' | 'pinned' | 'listId' | 'createdAt' | 'editedAt'>
 
 export const BOARD_PATH = 'memories/board.json'
 
@@ -17,9 +17,14 @@ function parseDate(raw: string | undefined): number | null {
 
 export function parseMemory(path: string, content: string): MemoryMeta {
   const fields = parseFrontmatter(content)
+  const markdown = stripFrontmatter(content).trim()
+  // Newer cards store the board title in frontmatter and the description as the markdown body.
+  // Legacy cards used the whole markdown body as the title and had no description.
+  const hasTitle = Boolean(fields.title)
   return {
     id: fields.id ? unquote(fields.id) : path,
-    body: stripFrontmatter(content).trim(),
+    body: hasTitle ? unquote(fields.title) : markdown,
+    description: hasTitle ? markdown : '',
     pinned: fields.pinned === 'true',
     listId: fields.list ? unquote(fields.list) : null,
     createdAt: parseDate(fields.created_at) ?? 0,
@@ -28,10 +33,15 @@ export function parseMemory(path: string, content: string): MemoryMeta {
 }
 
 function buildMemoryContent(meta: MemoryMeta): string {
-  const lines = ['---', `id: "${meta.id}"`, `created_at: "${new Date(meta.createdAt).toISOString()}"`]
+  const lines = [
+    '---',
+    `id: "${meta.id}"`,
+    `title: ${JSON.stringify(meta.body)}`,
+    `created_at: "${new Date(meta.createdAt).toISOString()}"`,
+  ]
   if (meta.editedAt) lines.push(`edited_at: "${new Date(meta.editedAt).toISOString()}"`)
   if (meta.listId) lines.push(`list: "${meta.listId}"`)
-  lines.push(`pinned: ${meta.pinned}`, '---', '', meta.body.trim(), '')
+  lines.push(`pinned: ${meta.pinned}`, '---', '', meta.description.trim(), '')
   return lines.join('\n')
 }
 
@@ -46,7 +56,15 @@ export function useMemories(): Memory[] | undefined {
 
 export async function addMemory(body: string, listId: string | null): Promise<void> {
   const now = new Date()
-  const meta: MemoryMeta = { id: crypto.randomUUID(), body, pinned: false, listId, createdAt: now.getTime(), editedAt: null }
+  const meta: MemoryMeta = {
+    id: crypto.randomUUID(),
+    body,
+    description: '',
+    pinned: false,
+    listId,
+    createdAt: now.getTime(),
+    editedAt: null,
+  }
   await db.memories.add({
     path: `${datedBasePath('memories', now)}.md`,
     content: buildMemoryContent(meta),
@@ -62,7 +80,16 @@ async function updateMemory(path: string, change: (memory: MemoryMeta) => Memory
   await db.transaction('rw', db.memories, async () => {
     const memory = await db.memories.get(path)
     if (!memory) return
-    const meta = change(memory)
+    const current: MemoryMeta = {
+      id: memory.id,
+      body: memory.body,
+      description: memory.description ?? '',
+      pinned: memory.pinned,
+      listId: memory.listId,
+      createdAt: memory.createdAt,
+      editedAt: memory.editedAt,
+    }
+    const meta = change(current)
     await db.memories.update(path, {
       ...meta,
       content: buildMemoryContent(meta),
@@ -75,6 +102,14 @@ async function updateMemory(path: string, change: (memory: MemoryMeta) => Memory
 
 export function editMemory(path: string, body: string): Promise<void> {
   return updateMemory(path, (memory) => ({ ...memory, body, editedAt: Date.now() }))
+}
+
+export function editMemoryDescription(path: string, description: string): Promise<void> {
+  return updateMemory(path, (memory) => ({
+    ...memory,
+    description,
+    editedAt: Date.now(),
+  }))
 }
 
 export function setMemoryPinned(path: string, pinned: boolean): Promise<void> {

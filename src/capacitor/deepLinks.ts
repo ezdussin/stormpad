@@ -2,15 +2,15 @@ import { App, type URLOpenListenerEvent } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
 import { setSetting } from '../db/settings'
 
-/** Handle stormpad://memories (and ?id=) from the home-screen widget. */
-export function parseStormpadDeepLink(url: string): { section: 'memories'; memoryId?: string } | null {
+/** Handle stormpad://memories (and ?id=) from the home-screen widget → Kanban section. */
+export function parseStormpadDeepLink(url: string): { section: 'kanban'; memoryId?: string } | null {
   try {
     const parsed = new URL(url)
     if (parsed.protocol !== 'stormpad:') return null
     const host = parsed.hostname || parsed.pathname.replace(/^\//, '').split('/')[0]
-    if (host !== 'memories') return null
+    if (host !== 'memories' && host !== 'kanban') return null
     const memoryId = parsed.searchParams.get('id') ?? undefined
-    return { section: 'memories', memoryId }
+    return { section: 'kanban', memoryId }
   } catch {
     return null
   }

@@ -1,5 +1,5 @@
-import { PanelRightOpen, Pin } from 'lucide-react'
-import { type DragEvent, type MouseEvent } from 'react'
+import { Pin } from 'lucide-react'
+import { useRef, type DragEvent, type MouseEvent } from 'react'
 import type { Memory } from '../../db/db'
 import { MEMORY_DRAG_TYPE } from './boardShared'
 
@@ -30,7 +30,10 @@ export function MemoryCard({
   onDragStart,
   onDragEnd,
 }: MemoryCardProps) {
+  const moved = useRef(false)
+
   function handleDragStart(event: DragEvent) {
+    moved.current = false
     event.dataTransfer.setData(MEMORY_DRAG_TYPE, memory.path)
     event.dataTransfer.effectAllowed = 'move'
     onDragStart()
@@ -40,36 +43,31 @@ export function MemoryCard({
     <div
       draggable
       onDragStart={handleDragStart}
+      onDrag={() => {
+        moved.current = true
+      }}
       onDragEnd={onDragEnd}
+      onClick={() => {
+        if (!moved.current) onOpen()
+      }}
       onContextMenu={onMenu}
-      className={`rounded-lg border p-2.5 text-sm shadow-sm shadow-black/30 transition-opacity ${
+      className={`cursor-pointer rounded-lg border p-2.5 text-sm shadow-sm shadow-black/30 transition-opacity active:cursor-grabbing ${
         memory.syncStatus === 'conflict'
           ? 'border-amber-500/60 bg-amber-950/40'
           : highlighted
             ? 'border-sky-500 bg-sky-950/40 ring-1 ring-sky-500/40'
-            : 'border-zinc-800 bg-zinc-900'
-      } cursor-grab active:cursor-grabbing ${dragging ? 'opacity-40' : ''}`}
+            : 'border-zinc-800 bg-zinc-900 hover:border-zinc-700'
+      } ${dragging ? 'opacity-40' : ''}`}
     >
-      <div className="flex items-start gap-1">
-        <p className="min-w-0 flex-1 line-clamp-[12] break-words whitespace-pre-wrap">{memory.body}</p>
-        <button
-          type="button"
-          title="Abrir"
-          onClick={(e) => {
-            e.stopPropagation()
-            onOpen()
-          }}
-          onPointerDown={(e) => e.stopPropagation()}
-          className="shrink-0 rounded p-1 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
-        >
-          <PanelRightOpen size={14} />
-        </button>
-      </div>
+      <p className="line-clamp-4 break-words whitespace-pre-wrap font-medium">{memory.body || 'Sem título'}</p>
+      {memory.description?.trim() ? (
+        <p className="mt-1.5 line-clamp-3 break-words text-xs whitespace-pre-wrap text-zinc-500">{memory.description.trim()}</p>
+      ) : null}
       <div className="mt-2 flex items-center gap-1.5 text-[11px] text-zinc-500">
         {memory.pinned && <Pin size={11} className="text-sky-400" />}
         <span title={new Date(memory.createdAt).toLocaleString()}>{dateLabel(memory.createdAt)}</span>
         {memory.editedAt && <span title={new Date(memory.editedAt).toLocaleString()}>· editado</span>}
-        {memory.syncStatus === 'dirty' && <span title="Ainda não enviada" className="ml-auto size-1.5 rounded-full bg-sky-400" />}
+        {memory.syncStatus === 'dirty' && <span title="Ainda não enviado" className="ml-auto size-1.5 rounded-full bg-sky-400" />}
       </div>
     </div>
   )

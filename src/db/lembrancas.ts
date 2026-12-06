@@ -1,0 +1,119 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { datedBasePath } from '../lib/paths'
+import { db, type Lembranca, type LembrancaStatus } from './db'
+
+type LembrancaMeta = Pick<Lembranca, 'id' | 'title' | 'history' | 'createdAt'>
+
+function parseTimestamp(raw: unknown): number {
+  const time = typeof raw === 'string' ? Date.parse(raw) : typeof raw === 'number' ? raw : NaN
+  return Number.isNaN(time) ? 0 : time
+}
+
+function parseHistory(raw: unknown): LembrancaStatus[] {
+  if (!Array.isArray(raw)) return []
+  return raw
+    .filter(
+      (entry): entry is Record<string, unknown> =>
+        Boolean(entry) && typeof entry === 'object' && typeof (entry as { status?: unknown }).status === 'string',
+    )
+    .map((entry) => ({
+      id: typeof entry.id === 'string' ? entry.id : crypto.randomUUID(),
+      status: String(entry.status).trim(),
+      createdAt: parseTimestamp(entry.created_at ?? entry.createdAt),
+    }))
+    .filter((entry) => entry.status)
+}
+
+export function parseLembranca(path: string, content: string): LembrancaMeta {
+  try {
+    const file = JSON.parse(content) as Record<string, unknown>
+    return {
+      id: typeof file.id === 'string' ? file.id : path,
+      title: typeof file.title === 'string' ? file.title : '',
+      history: parseHistory(file.history),
+      createdAt: parseTimestamp(file.created_at),
+    }
+  } catch {
+    return { id: path, title: '', history: [], createdAt: 0 }
+  }
+}
+
+function buildLembrancaContent(meta: LembrancaMeta): string {
+  const file = {
+    id: meta.id,
+    title: meta.title,
+    created_at: new Date(meta.createdAt).toISOString(),
+    history: meta.history.map((entry) => ({
+      id: entry.id,
+      status: entry.status,
+      created_at: new Date(entry.createdAt).toISOString(),
+    })),
+  }
+  return `${JSON.stringify(file, null, 2)}\n`
+}
+
+export function useLembrancas(): Lembranca[] | undefined {
+  return useLiveQuery(() =>
+    db.lembrancas
+      .orderBy('createdAt')
+      .filter((item) => item.syncStatus !== 'deleted')
+      .toArray(),
+  )
+}
+
+export async function addLembranca(title: string, initialStatus: string): Promise<string> {
+  const now = new Date()
+  const status = initialStatus.trim()
+  const meta: LembrancaMeta = {
+    id: crypto.randomUUID(),
+    title: title.trim() || 'Sem título',
+    history: status
+      ? [{ id: crypto.randomUUID(), status, createdAt: now.getTime() }]
+      : [],
+    createdAt: now.getTime(),
+  }
+  const path = `${datedBasePath('lembrancas', now)}.json`
+  await db.lembrancas.add({
+    path,
+    content: buildLembrancaContent(meta),
+    sha: null,
+    updatedAt: now.getTime(),
+    syncStatus: 'dirty',
+    ...meta,
+  })
+  return path
+}
+
+async function updateLembranca(path: string, change: (meta: LembrancaMeta) => LembrancaMeta): Promise<void> {
+  await db.transaction('rw', db.lembrancas, async () => {
+    const item = await db.lembrancas.get(path)
+    if (!item || item.syncStatus === 'deleted') return
+    const meta = change(item)
+    await db.lembrancas.update(path, {
+      ...meta,
+      content: buildLembrancaContent(meta),
+      updatedAt: Date.now(),
+      syncStatus: 'dirty',
+    })
+  })
+}
+
+export function renameLembranca(path: string, title: string): Promise<void> {
+  return updateLembranca(path, (meta) => ({ ...meta, title: title.trim() || 'Sem título' }))
+}
+
+export function appendLembrancaStatus(path: string, status: string): Promise<void> {
+  const trimmed = status.trim()
+  if (!trimmed) return Promise.resolve()
+  return updateLembranca(path, (meta) => ({
+    ...meta,
+    history: [...meta.history, { id: crypto.randomUUID(), status: trimmed, createdAt: Date.now() }],
+  }))
+}
+
+export async function deleteLembranca(path: string): Promise<void> {
+  const item = await db.lembrancas.get(path)
+  if (!item) return
+  if (item.sha === null) await db.lembrancas.delete(path)
+  else await db.lembrancas.update(path, { syncStatus: 'deleted', updatedAt: Date.now() })
+}

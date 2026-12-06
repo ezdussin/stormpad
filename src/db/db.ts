@@ -21,7 +21,10 @@ export interface Note extends TextFile {
 
 export interface Memory extends TextFile {
   id: string
+  /** Short title shown on the board card (and in the iOS widget). */
   body: string
+  /** Longer Markdown notes edited in the card drawer. */
+  description: string
   pinned: boolean
   /** Board list the card sits in; null or an unknown id shows it in the first list. */
   listId: string | null
@@ -37,6 +40,22 @@ export interface MemoryList {
 /** `memories/board.json`: the board's lists, in display order. */
 export interface MemoryBoard extends TextFile {
   lists: MemoryList[]
+}
+
+/** One status step in a lembrança's Z-stack history. */
+export interface LembrancaStatus {
+  id: string
+  status: string
+  createdAt: number
+}
+
+/** `lembrancas/<id>.json`: a carousel card with stacked status history. */
+export interface Lembranca extends TextFile {
+  id: string
+  title: string
+  /** Oldest → newest; the last entry is the current status (front of the stack). */
+  history: LembrancaStatus[]
+  createdAt: number
 }
 
 /** Metadata sidecar (`.json`) describing one gallery image. */
@@ -107,6 +126,7 @@ export const db = new Dexie('NotesAppDB') as Dexie & {
   notes: EntityTable<Note, 'path'>
   memories: EntityTable<Memory, 'path'>
   memoryBoard: EntityTable<MemoryBoard, 'path'>
+  lembrancas: EntityTable<Lembranca, 'path'>
   gallery: EntityTable<GalleryItem, 'path'>
   databases: EntityTable<DatabaseSchema, 'path'>
   databaseRows: EntityTable<DatabaseRow, 'path'>
@@ -134,4 +154,8 @@ db.version(3).stores({
 
 db.version(4).stores({
   memoryBoard: 'path, syncStatus',
+})
+
+db.version(5).stores({
+  lembrancas: 'path, createdAt, syncStatus',
 })
