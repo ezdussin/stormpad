@@ -8,6 +8,7 @@ import {
   CopyPlus,
   FileUp,
   ListFilter,
+  MoreHorizontal,
   PanelLeft,
   PanelRightOpen,
   Pencil,
@@ -379,7 +380,7 @@ export function DatabaseTable({
                 style={{ width: widths[field.id] ?? defaultColumnWidth(field), minWidth: minColumnWidth(field) }}
               />
             ))}
-            <col style={{ width: 44 }} />
+            <col style={{ width: 40 }} />
           </colgroup>
           <thead className="sticky top-0 z-10 bg-zinc-950">
             <tr>
@@ -394,8 +395,8 @@ export function DatabaseTable({
                     onDragOver={(e) => handleFieldDragOver(e, index)}
                     onDrop={(e) => handleFieldDrop(e, index)}
                     className={`relative border-r border-b border-zinc-800 p-0 text-left font-normal ${
-                      index === 0 ? 'max-md:sticky max-md:left-0 max-md:z-20 max-md:bg-zinc-950' : ''
-                    } ${draggingFieldId === field.id ? 'opacity-40' : ''} ${isDropTarget ? 'bg-sky-500/10' : ''}`}
+                      draggingFieldId === field.id ? 'opacity-40' : ''
+                    } ${isDropTarget ? 'bg-sky-500/10' : ''}`}
                     style={{ width, minWidth: minColumnWidth(field), maxWidth: width }}
                   >
                     <button
@@ -451,38 +452,28 @@ export function DatabaseTable({
           <tbody>
             {visibleRows.map((row) => (
               <tr key={row.path} onContextMenu={(e) => openRowMenu(e, row)} className="hover:bg-zinc-900/40">
-                {fields.map((field, index) => {
+                {fields.map((field) => {
                   const width = widths[field.id] ?? defaultColumnWidth(field)
                   return (
                     <td
                       key={field.id}
-                      className={`overflow-hidden border-r border-b border-zinc-800 p-0 align-top ${
-                        index === 0 ? 'max-md:sticky max-md:left-0 max-md:z-[1] max-md:bg-zinc-950' : ''
-                      }`}
+                      className="overflow-hidden border-r border-b border-zinc-800 p-0 align-top"
                       style={{ width, minWidth: minColumnWidth(field), maxWidth: width }}
                     >
-                      <div className="flex items-start">
-                        <div className="min-w-0 flex-1">
-                          <Cell schemaPath={schema.path} field={field} row={row} />
-                        </div>
-                        {index === 0 && (
-                          <button
-                            type="button"
-                            title="Abrir detalhes"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              setOpenRowPath(row.path)
-                            }}
-                            className="mr-1 mt-1 shrink-0 rounded p-1 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
-                          >
-                            <PanelRightOpen size={14} />
-                          </button>
-                        )}
-                      </div>
+                      <Cell schemaPath={schema.path} field={field} row={row} />
                     </td>
                   )
                 })}
-                <td className="border-b border-zinc-800" style={{ width: 44 }} />
+                <td className="border-b border-zinc-800 p-0 align-middle" style={{ width: 40 }}>
+                  <button
+                    type="button"
+                    title="Opções da linha"
+                    onClick={(e) => openRowMenu(e, row)}
+                    className="mx-auto flex rounded p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+                  >
+                    <MoreHorizontal size={15} />
+                  </button>
+                </td>
               </tr>
             ))}
             <tr>

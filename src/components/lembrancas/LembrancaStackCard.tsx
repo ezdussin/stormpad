@@ -1,4 +1,4 @@
-import { Plus, Trash2, X } from 'lucide-react'
+import { MoreHorizontal, Plus, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import type { Lembranca } from '../../db/db'
 import {
@@ -203,14 +203,14 @@ export function LembrancaStackCard({
         onActivate()
         onMenu(event, { fanOpen })
       }}
-      className="flex w-[min(34rem,92vw)] shrink-0 snap-center items-stretch gap-2 origin-center will-change-transform"
+      className="flex w-[min(18.5rem,calc(100vw-4.5rem))] shrink-0 snap-center items-stretch gap-1.5 origin-center will-change-transform md:w-[min(34rem,92vw)] md:gap-2"
       style={{
         transform: `translateY(${lift}px) scale(${scale})`,
         opacity,
         zIndex: Math.round(focus * 20),
       }}
     >
-      <div className="relative w-[calc(100%-2.75rem)]">
+      <div className="relative w-[calc(100%-2.25rem)] md:w-[calc(100%-2.75rem)]">
         {(previous || history.length > 1) && !fanOpen && (
           <button
             type="button"
@@ -228,11 +228,11 @@ export function LembrancaStackCard({
           <article
             onClick={onActivate}
             data-card-face=""
-            className={`relative z-10 flex h-[22rem] flex-col items-stretch rounded-2xl border px-4 py-3 shadow-xl shadow-black/40 ${
+            className={`relative z-10 flex h-[min(15rem,42dvh)] flex-col items-stretch rounded-2xl border px-3 py-2.5 shadow-xl shadow-black/40 md:h-[22rem] md:px-4 md:py-3 ${
               active ? 'border-sky-500/45 bg-zinc-900' : 'border-zinc-700 bg-zinc-900/90'
             }`}
           >
-            <div className="flex w-full items-start justify-start gap-2">
+            <div className="flex w-full items-start justify-start gap-1">
               {editingTitle ? (
                 <input
                   ref={titleRef}
@@ -242,7 +242,7 @@ export function LembrancaStackCard({
                   onKeyDown={handleTitleKey}
                   onClick={(e) => e.stopPropagation()}
                   spellCheck={false}
-                  className="min-w-0 w-full bg-transparent text-left text-sm font-semibold text-zinc-50 outline-none"
+                  className="min-w-0 w-full flex-1 bg-transparent text-left text-sm font-semibold text-zinc-50 outline-none"
                 />
               ) : (
                 <button
@@ -252,12 +252,24 @@ export function LembrancaStackCard({
                     onActivate()
                     setEditingTitle(true)
                   }}
-                  className="min-w-0 w-full truncate text-left text-sm font-semibold text-zinc-50 hover:text-sky-200"
+                  className="min-w-0 flex-1 truncate text-left text-sm font-semibold text-zinc-50 hover:text-sky-200"
                   title="Editar título"
                 >
                   {item.title}
                 </button>
               )}
+              <button
+                type="button"
+                title="Opções"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onActivate()
+                  onMenu(e, { fanOpen })
+                }}
+                className="shrink-0 rounded-md p-1 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+              >
+                <MoreHorizontal size={16} />
+              </button>
             </div>
 
             {editingStatus ? (
@@ -294,7 +306,7 @@ export function LembrancaStackCard({
           </article>
         ) : (
           <div
-            className="relative z-10 flex h-[22rem] flex-col overflow-hidden rounded-2xl border border-zinc-700 bg-zinc-950 shadow-xl shadow-black/40"
+            className="relative z-10 flex h-[min(15rem,42dvh)] flex-col overflow-hidden rounded-2xl border border-zinc-700 bg-zinc-950 shadow-xl shadow-black/40 md:h-[22rem]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-2 border-b border-zinc-800 px-3 py-2">
@@ -357,7 +369,7 @@ export function LembrancaStackCard({
         title="Novo status"
         data-card-action=""
         onClick={(e) => void addStatus(e)}
-        className="flex w-10 shrink-0 items-center justify-center self-stretch rounded-xl border border-zinc-700 bg-zinc-900 text-zinc-400 transition-colors duration-300 hover:border-sky-500/50 hover:bg-zinc-800 hover:text-sky-300"
+        className="flex w-8 shrink-0 items-center justify-center self-stretch rounded-xl border border-zinc-700 bg-zinc-900 text-zinc-400 transition-colors duration-300 hover:border-sky-500/50 hover:bg-zinc-800 hover:text-sky-300 md:w-10"
         style={{ opacity: 0.3 + focus * 0.7 }}
       >
         <Plus size={18} />

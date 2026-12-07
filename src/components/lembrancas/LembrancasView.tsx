@@ -451,18 +451,18 @@ export function LembrancasView() {
           }}
         />
       )}
-      <header className="flex flex-wrap items-center gap-2 border-b border-zinc-800 px-3 py-2.5 md:px-4">
-        <h1 className="text-sm font-semibold">Lembranças</h1>
-        <span className="text-xs text-zinc-500">{ordered.length}</span>
-        <div className="relative ml-0 min-w-0 flex-1 basis-40 max-w-xs sm:ml-2">
-          {searchOpen ? (
+      <header className="flex items-center gap-1.5 border-b border-zinc-800 px-3 py-2 md:gap-2 md:px-4 md:py-2.5">
+        <h1 className="shrink-0 text-sm font-semibold">Lembranças</h1>
+        <span className="shrink-0 text-xs text-zinc-500">{ordered.length}</span>
+        {searchOpen ? (
+          <div className="relative min-w-0 flex-1">
             <div className="flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-950 px-2">
               <Search size={14} className="shrink-0 text-zinc-500" />
               <input
                 ref={searchRef}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Buscar título ou status…"
+                placeholder="Buscar…"
                 spellCheck={false}
                 className="min-w-0 flex-1 bg-transparent py-1.5 text-sm outline-none"
               />
@@ -479,40 +479,42 @@ export function LembrancasView() {
                 <X size={14} />
               </button>
             </div>
-          ) : null}
-          {searchOpen && query.trim() && (
-            <div className="absolute top-full z-30 mt-1 max-h-64 w-full overflow-y-auto rounded-md border border-zinc-700 bg-zinc-900 py-1 shadow-xl shadow-black/40">
-              {searchHits.length === 0 ? (
-                <p className="px-3 py-2 text-xs text-zinc-500">Nenhum resultado</p>
-              ) : (
-                searchHits.map((item) => {
-                  const status = item.history[item.history.length - 1]?.status.trim()
-                  return (
-                    <button
-                      key={item.path}
-                      type="button"
-                      onClick={() => jumpTo(item.path)}
-                      className="flex w-full flex-col gap-0.5 px-3 py-2 text-left hover:bg-zinc-800"
-                    >
-                      <span className="truncate text-sm text-zinc-100">{item.title}</span>
-                      {status ? <span className="truncate text-xs text-zinc-500">{status}</span> : null}
-                    </button>
-                  )
-                })
-              )}
-            </div>
+            {query.trim() && (
+              <div className="absolute top-full z-30 mt-1 max-h-64 w-full overflow-y-auto rounded-md border border-zinc-700 bg-zinc-900 py-1 shadow-xl shadow-black/40">
+                {searchHits.length === 0 ? (
+                  <p className="px-3 py-2 text-xs text-zinc-500">Nenhum resultado</p>
+                ) : (
+                  searchHits.map((item) => {
+                    const status = item.history[item.history.length - 1]?.status.trim()
+                    return (
+                      <button
+                        key={item.path}
+                        type="button"
+                        onClick={() => jumpTo(item.path)}
+                        className="flex w-full flex-col gap-0.5 px-3 py-2 text-left hover:bg-zinc-800"
+                      >
+                        <span className="truncate text-sm text-zinc-100">{item.title}</span>
+                        {status ? <span className="truncate text-xs text-zinc-500">{status}</span> : null}
+                      </button>
+                    )
+                  })
+                )}
+              </div>
+            )}
+          </div>
+        ) : null}
+        <div className="ml-auto flex shrink-0 items-center gap-0.5 md:gap-1">
+          {!searchOpen && (
+            <button
+              type="button"
+              title="Buscar (/)"
+              disabled={ordered.length === 0}
+              onClick={openSearch}
+              className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-30"
+            >
+              <Search size={16} />
+            </button>
           )}
-        </div>
-        <div className="ml-auto flex items-center gap-1">
-          <button
-            type="button"
-            title="Buscar (/)"
-            disabled={ordered.length === 0}
-            onClick={openSearch}
-            className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-30"
-          >
-            <Search size={16} />
-          </button>
           <button
             type="button"
             title="Anterior (←)"
@@ -533,10 +535,12 @@ export function LembrancasView() {
           </button>
           <button
             type="button"
+            title="Nova"
             onClick={() => setCreating(true)}
-            className="ml-1 flex items-center gap-1.5 rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium hover:bg-sky-500"
+            className="ml-1 flex items-center gap-1.5 rounded-md bg-sky-600 px-2.5 py-1.5 text-sm font-medium hover:bg-sky-500 md:px-3"
           >
-            <Plus size={16} /> Nova
+            <Plus size={16} />
+            <span className="max-sm:hidden">Nova</span>
           </button>
         </div>
       </header>
@@ -563,7 +567,7 @@ export function LembrancasView() {
             <div
               ref={trackRef}
               onScroll={handleScroll}
-              className="relative flex min-h-0 flex-1 items-center gap-8 overflow-x-auto px-[max(1.5rem,calc(50%-17rem))] py-10 snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              className="relative flex min-h-0 flex-1 items-center gap-4 overflow-x-auto px-[max(1rem,calc(50%-9.25rem))] py-6 snap-x snap-mandatory [scrollbar-width:none] [-webkit-overflow-scrolling:touch] [&::-webkit-scrollbar]:hidden md:gap-8 md:px-[max(1.5rem,calc(50%-17rem))] md:py-10"
             >
               {looped.map(({ item, key, set }) => {
                 const fallbackKey =
