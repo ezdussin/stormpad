@@ -87,6 +87,10 @@ export function MemoriesView() {
     setDropListId(null)
     setDraggingPath(null)
     const path = event.dataTransfer.getData(MEMORY_DRAG_TYPE)
+    dropMemoryOnList(path, listId)
+  }
+
+  function dropMemoryOnList(path: string, listId: string) {
     const memory = memories?.find((m) => m.path === path)
     const currentList = memory && (lists.some((l) => l.id === memory.listId) ? memory.listId : lists[0].id)
     if (memory && currentList !== listId) void moveMemory(path, listId)
@@ -145,6 +149,7 @@ export function MemoriesView() {
           return (
             <section
               key={list.id}
+              data-list-id={list.id}
               onDragOver={(e) => handleDragOver(e, list.id)}
               onDragLeave={(e) => {
                 if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropListId(null)
@@ -179,6 +184,12 @@ export function MemoriesView() {
                     onMenu={(event) => openCardMenu(event, memory, list.id)}
                     onDragStart={() => setDraggingPath(memory.path)}
                     onDragEnd={() => {
+                      setDraggingPath(null)
+                      setDropListId(null)
+                    }}
+                    onHoverList={setDropListId}
+                    onDropOnList={(listId) => {
+                      dropMemoryOnList(memory.path, listId)
                       setDraggingPath(null)
                       setDropListId(null)
                     }}
