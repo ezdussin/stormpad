@@ -1,8 +1,9 @@
-import { MoreHorizontal, Plus, Trash2, X } from 'lucide-react'
+import { CheckCheck, MoreHorizontal, Plus, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import type { Lembranca } from '../../db/db'
 import {
   appendLembrancaStatus,
+  completeLembranca,
   removeLembrancaStatus,
   renameLembranca,
   updateLembrancaStatus,
@@ -30,6 +31,7 @@ interface LembrancaStackCardProps {
   onActivate: () => void
   onMenu: (event: MouseEvent, meta: { fanOpen: boolean }) => void
   onRequestRemove: (target: 'one' | 'all' | string) => void
+  onCompleted?: () => void
 }
 
 export function LembrancaStackCard({
@@ -44,6 +46,7 @@ export function LembrancaStackCard({
   onActivate,
   onMenu,
   onRequestRemove,
+  onCompleted,
 }: LembrancaStackCardProps) {
   const history = item.history
   const current = history[history.length - 1]
@@ -200,7 +203,11 @@ export function LembrancaStackCard({
       data-loop-key={loopKey}
       data-carousel-card=""
       onContextMenu={(event) => {
-        onActivate()
+        if (!active) {
+          event.preventDefault()
+          onActivate()
+          return
+        }
         onMenu(event, { fanOpen })
       }}
       className="flex w-[min(18.5rem,calc(100vw-4.5rem))] shrink-0 snap-center items-stretch gap-1.5 origin-center will-change-transform md:w-[min(34rem,92vw)] md:gap-2"
@@ -211,13 +218,12 @@ export function LembrancaStackCard({
       }}
     >
       <div className="relative w-[calc(100%-2.25rem)] md:w-[calc(100%-2.75rem)]">
-        {(previous || history.length > 1) && !fanOpen && (
+        {active && (previous || history.length > 1) && !fanOpen && (
           <button
             type="button"
             title="Abrir histórico"
             onClick={(e) => {
               e.stopPropagation()
-              onActivate()
               setFanOpen(true)
             }}
             className="absolute inset-x-2 top-0 bottom-3 translate-y-[-10px] rounded-2xl border border-zinc-700/80 bg-zinc-950/80 opacity-45 shadow-lg shadow-black/20 transition-opacity duration-300 hover:opacity-70"
@@ -233,7 +239,7 @@ export function LembrancaStackCard({
             }`}
           >
             <div className="flex w-full items-start justify-start gap-1">
-              {editingTitle ? (
+              {active && editingTitle ? (
                 <input
                   ref={titleRef}
                   value={titleDraft}
@@ -249,30 +255,37 @@ export function LembrancaStackCard({
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation()
-                    onActivate()
+                    if (!active) {
+                      onActivate()
+                      return
+                    }
                     setEditingTitle(true)
                   }}
-                  className="min-w-0 flex-1 truncate text-left text-sm font-semibold text-zinc-50 hover:text-sky-200"
-                  title="Editar título"
+                  className={`min-w-0 flex-1 truncate text-left text-sm font-semibold text-zinc-50 ${
+                    active ? 'hover:text-sky-200' : 'pointer-events-none'
+                  }`}
+                  title={active ? 'Editar título' : undefined}
+                  tabIndex={active ? 0 : -1}
                 >
                   {item.title}
                 </button>
               )}
-              <button
-                type="button"
-                title="Opções"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  onActivate()
-                  onMenu(e, { fanOpen })
-                }}
-                className="shrink-0 rounded-md p-1 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
-              >
-                <MoreHorizontal size={16} />
-              </button>
+              {active && (
+                <button
+                  type="button"
+                  title="Opções"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onMenu(e, { fanOpen })
+                  }}
+                  className="shrink-0 rounded-md p-1 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+                >
+                  <MoreHorizontal size={16} />
+                </button>
+              )}
             </div>
 
-            {editingStatus ? (
+            {active && editingStatus ? (
               <textarea
                 ref={statusRef}
                 value={statusDraft}
@@ -289,13 +302,21 @@ export function LembrancaStackCard({
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation()
-                  onActivate()
+                  if (!active) {
+                    onActivate()
+                    return
+                  }
                   setStatusDraft(current?.status ?? '')
                   setEditingStatus(true)
                 }}
-                className="mt-2 flex min-h-0 w-full flex-1 items-start justify-start self-stretch text-left text-[16px] leading-snug font-semibold break-words whitespace-pre-wrap text-zinc-50"
+                className={`mt-2 flex min-h-0 w-full flex-1 items-start justify-start self-stretch text-left text-[16px] leading-snug font-semibold break-words whitespace-pre-wrap text-zinc-50 ${
+                  active ? '' : 'pointer-events-none'
+                }`}
+                tabIndex={active ? 0 : -1}
               >
-                {current?.status.trim() || <span className="font-normal text-zinc-500">Clique para editar…</span>}
+                {current?.status.trim() || (
+                  <span className="font-normal text-zinc-500">{active ? 'Clique para editar…' : ''}</span>
+                )}
               </button>
             )}
 
@@ -364,16 +385,35 @@ export function LembrancaStackCard({
         )}
       </div>
 
-      <button
-        type="button"
-        title="Novo status"
-        data-card-action=""
-        onClick={(e) => void addStatus(e)}
-        className="flex w-8 shrink-0 items-center justify-center self-stretch rounded-xl border border-zinc-700 bg-zinc-900 text-zinc-400 transition-colors duration-300 hover:border-sky-500/50 hover:bg-zinc-800 hover:text-sky-300 md:w-10"
-        style={{ opacity: 0.3 + focus * 0.7 }}
-      >
-        <Plus size={18} />
-      </button>
+      {active ? (
+        <div
+          data-card-action=""
+          className="flex w-8 shrink-0 flex-col gap-1.5 self-stretch md:w-10"
+          style={{ opacity: 0.35 + focus * 0.65 }}
+        >
+          <button
+            type="button"
+            title="Novo status"
+            onClick={(e) => void addStatus(e)}
+            className="flex min-h-0 flex-1 items-center justify-center rounded-xl border border-zinc-700 bg-zinc-900 text-zinc-400 transition-colors duration-300 hover:border-sky-500/50 hover:bg-zinc-800 hover:text-sky-300"
+          >
+            <Plus size={18} />
+          </button>
+          <button
+            type="button"
+            title="Concluir"
+            onClick={(e) => {
+              e.stopPropagation()
+              void completeLembranca(item.path).then(() => onCompleted?.())
+            }}
+            className="flex min-h-0 flex-1 items-center justify-center rounded-xl border border-zinc-700 bg-zinc-900 text-zinc-400 transition-colors duration-300 hover:border-sky-500/50 hover:bg-zinc-800 hover:text-sky-300"
+          >
+            <CheckCheck size={18} />
+          </button>
+        </div>
+      ) : (
+        <div className="w-8 shrink-0 md:w-10" aria-hidden />
+      )}
     </div>
   )
 }

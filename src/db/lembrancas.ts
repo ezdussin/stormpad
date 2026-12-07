@@ -2,11 +2,17 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { datedBasePath } from '../lib/paths'
 import { db, type Lembranca, type LembrancaStatus } from './db'
 
-type LembrancaMeta = Pick<Lembranca, 'id' | 'title' | 'history' | 'createdAt'>
+type LembrancaMeta = Pick<Lembranca, 'id' | 'title' | 'history' | 'createdAt' | 'doneAt'>
 
 function parseTimestamp(raw: unknown): number {
   const time = typeof raw === 'string' ? Date.parse(raw) : typeof raw === 'number' ? raw : NaN
   return Number.isNaN(time) ? 0 : time
+}
+
+function parseOptionalTimestamp(raw: unknown): number | null {
+  if (raw == null || raw === '') return null
+  const time = parseTimestamp(raw)
+  return time || null
 }
 
 function parseHistory(raw: unknown): LembrancaStatus[] {
@@ -31,9 +37,10 @@ export function parseLembranca(path: string, content: string): LembrancaMeta {
       title: typeof file.title === 'string' ? file.title : '',
       history: parseHistory(file.history),
       createdAt: parseTimestamp(file.created_at),
+      doneAt: parseOptionalTimestamp(file.done_at ?? file.doneAt),
     }
   } catch {
-    return { id: path, title: '', history: [], createdAt: 0 }
+    return { id: path, title: '', history: [], createdAt: 0, doneAt: null }
   }
 }
 
@@ -42,6 +49,7 @@ function buildLembrancaContent(meta: LembrancaMeta): string {
     id: meta.id,
     title: meta.title,
     created_at: new Date(meta.createdAt).toISOString(),
+    ...(meta.doneAt ? { done_at: new Date(meta.doneAt).toISOString() } : {}),
     history: meta.history.map((entry) => ({
       id: entry.id,
       status: entry.status,
@@ -51,11 +59,23 @@ function buildLembrancaContent(meta: LembrancaMeta): string {
   return `${JSON.stringify(file, null, 2)}\n`
 }
 
+/** Active (not completed) lembranças for the carousel. */
 export function useLembrancas(): Lembranca[] | undefined {
   return useLiveQuery(() =>
     db.lembrancas
       .orderBy('createdAt')
-      .filter((item) => item.syncStatus !== 'deleted')
+      .filter((item) => item.syncStatus !== 'deleted' && !item.doneAt)
+      .toArray(),
+  )
+}
+
+/** Completed lembranças, newest done first. */
+export function useDoneLembrancas(): Lembranca[] | undefined {
+  return useLiveQuery(() =>
+    db.lembrancas
+      .orderBy('doneAt')
+      .reverse()
+      .filter((item) => item.syncStatus !== 'deleted' && Boolean(item.doneAt))
       .toArray(),
   )
 }
@@ -68,6 +88,7 @@ export async function addLembranca(title: string, initialStatus = ''): Promise<s
     title: title.trim() || 'Sem título',
     history: [{ id: crypto.randomUUID(), status, createdAt: now.getTime() }],
     createdAt: now.getTime(),
+    doneAt: null,
   }
   const path = `${datedBasePath('lembrancas', now)}.json`
   await db.lembrancas.add({
@@ -85,7 +106,13 @@ async function updateLembranca(path: string, change: (meta: LembrancaMeta) => Le
   await db.transaction('rw', db.lembrancas, async () => {
     const item = await db.lembrancas.get(path)
     if (!item || item.syncStatus === 'deleted') return
-    const meta = change(item)
+    const meta = change({
+      id: item.id,
+      title: item.title,
+      history: item.history,
+      createdAt: item.createdAt,
+      doneAt: item.doneAt ?? null,
+    })
     await db.lembrancas.update(path, {
       ...meta,
       content: buildLembrancaContent(meta),
@@ -125,9 +152,22 @@ export async function removeLembrancaStatus(path: string, entryId: string): Prom
   await updateLembranca(path, (meta) => ({ ...meta, history }))
 }
 
+export function completeLembranca(path: string): Promise<void> {
+  return updateLembranca(path, (meta) => ({ ...meta, doneAt: Date.now() }))
+}
+
+export function reopenLembranca(path: string): Promise<void> {
+  return updateLembranca(path, (meta) => ({ ...meta, doneAt: null }))
+}
+
 export async function deleteLembranca(path: string): Promise<void> {
   const item = await db.lembrancas.get(path)
   if (!item) return
   if (item.sha === null) await db.lembrancas.delete(path)
   else await db.lembrancas.update(path, { syncStatus: 'deleted', updatedAt: Date.now() })
+}
+
+/** Permanently remove a completed lembrança (hard delete if never synced). */
+export async function purgeLembranca(path: string): Promise<void> {
+  await deleteLembranca(path)
 }

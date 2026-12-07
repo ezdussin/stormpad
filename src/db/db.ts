@@ -56,6 +56,8 @@ export interface Lembranca extends TextFile {
   /** Oldest → newest; the last entry is the current status (front of the stack). */
   history: LembrancaStatus[]
   createdAt: number
+  /** When set, the lembrança is completed and leaves the active carousel. */
+  doneAt: number | null
 }
 
 /** Metadata sidecar (`.json`) describing one gallery image. */
@@ -158,4 +160,8 @@ db.version(4).stores({
 
 db.version(5).stores({
   lembrancas: 'path, createdAt, syncStatus',
+})
+
+db.version(6).stores({
+  lembrancas: 'path, createdAt, doneAt, syncStatus',
 })

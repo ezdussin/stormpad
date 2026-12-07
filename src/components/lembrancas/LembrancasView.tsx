@@ -1,10 +1,31 @@
-import { ChevronLeft, ChevronRight, Copy, History, Layers, Pencil, Plus, Search, Trash2, Type, X } from 'lucide-react'
+import {
+  CheckCheck,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  History,
+  Layers,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  Type,
+  X,
+} from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type UIEvent } from 'react'
 import type { Lembranca } from '../../db/db'
-import { addLembranca, deleteLembranca, removeLembrancaStatus, useLembrancas } from '../../db/lembrancas'
+import {
+  addLembranca,
+  completeLembranca,
+  deleteLembranca,
+  removeLembrancaStatus,
+  useDoneLembrancas,
+  useLembrancas,
+} from '../../db/lembrancas'
 import type { MenuEntry } from '../ContextMenu'
 import { ConfirmDialog } from '../Modal'
 import { useContextMenu } from '../useContextMenu'
+import { DoneLembrancasPanel } from './DoneLembrancasPanel'
 import { LembrancaStackCard, type CardCommand } from './LembrancaStackCard'
 
 type PendingRemove =
@@ -27,6 +48,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
 
 export function LembrancasView() {
   const items = useLembrancas()
+  const doneItems = useDoneLembrancas()
   const trackRef = useRef<HTMLDivElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -48,6 +70,7 @@ export function LembrancasView() {
   const [command, setCommand] = useState<{ key: string; type: CardCommand; tick: number } | null>(null)
   const [pendingRemove, setPendingRemove] = useState<PendingRemove | null>(null)
   const [focusByKey, setFocusByKey] = useState<Record<string, number>>({})
+  const [showDone, setShowDone] = useState(false)
   const menu = useContextMenu()
   const commandTick = useRef(0)
 
@@ -79,6 +102,12 @@ export function LembrancasView() {
       })
     }
     entries.push(
+      'separator',
+      {
+        label: 'Concluir',
+        icon: CheckCheck,
+        onSelect: () => void completeLembranca(item.path),
+      },
       'separator',
       {
         label: 'Remover um',
@@ -504,6 +533,19 @@ export function LembrancasView() {
           </div>
         ) : null}
         <div className="ml-auto flex shrink-0 items-center gap-0.5 md:gap-1">
+          <button
+            type="button"
+            title="Concluídas"
+            onClick={() => setShowDone(true)}
+            className="relative rounded-md p-1.5 text-emerald-500/80 hover:bg-zinc-800 hover:text-emerald-400"
+          >
+            <CheckCheck size={16} />
+            {(doneItems?.length ?? 0) > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 flex min-w-3.5 items-center justify-center rounded-full bg-emerald-500 px-0.5 text-[9px] font-medium text-zinc-950">
+                {doneItems!.length > 99 ? '99+' : doneItems!.length}
+              </span>
+            )}
+          </button>
           {!searchOpen && (
             <button
               type="button"
@@ -546,21 +588,30 @@ export function LembrancasView() {
       </header>
 
       <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+        {showDone && <DoneLembrancasPanel onClose={() => setShowDone(false)} />}
         {ordered.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center text-sm text-zinc-500">
             <Layers size={32} className="text-zinc-700" />
-            <p>Nenhuma lembrança ainda.</p>
+            <p>Nenhuma lembrança ativa.</p>
             <p className="max-w-sm text-xs text-zinc-600">
-              Clique no card de trás para abrir o histórico em leque. Remova status um a um — o card só some quando o
-              histórico ficar vazio.
+              Crie uma nova ou abra as concluídas. Use ✓✓ no card para marcar como feita.
             </p>
-            <button
-              type="button"
-              onClick={() => setCreating(true)}
-              className="mt-1 flex items-center gap-1.5 rounded-md bg-sky-600 px-3 py-1.5 font-medium text-zinc-100 hover:bg-sky-500"
-            >
-              <Plus size={16} /> Criar lembrança
-            </button>
+            <div className="mt-1 flex flex-wrap justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCreating(true)}
+                className="flex items-center gap-1.5 rounded-md bg-sky-600 px-3 py-1.5 font-medium text-zinc-100 hover:bg-sky-500"
+              >
+                <Plus size={16} /> Criar lembrança
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowDone(true)}
+                className="flex items-center gap-1.5 rounded-md border border-zinc-700 px-3 py-1.5 text-zinc-300 hover:bg-zinc-800"
+              >
+                <CheckCheck size={16} /> Concluídas
+              </button>
+            </div>
           </div>
         ) : (
           <>
@@ -596,6 +647,9 @@ export function LembrancasView() {
                     }}
                     onMenu={(event, meta) => openCardMenu(event, item, key, meta.fanOpen)}
                     onRequestRemove={(target) => requestRemove(item, target)}
+                    onCompleted={() => {
+                      needsCenter.current = true
+                    }}
                   />
                 )
               })}
