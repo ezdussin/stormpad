@@ -41,9 +41,9 @@ export function SideDrawer({ title, subtitle, onClose, children }: SideDrawerPro
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="relative flex h-full w-full max-w-full flex-col border-zinc-800 bg-zinc-950 text-zinc-100 shadow-2xl shadow-black/50 max-lg:border-0 lg:max-w-xl lg:border-l xl:max-w-2xl"
+        className="relative flex h-dvh w-full max-w-full flex-col border-zinc-800 bg-zinc-950 text-zinc-100 shadow-2xl shadow-black/50 max-lg:border-0 lg:h-full lg:max-w-xl lg:border-l xl:max-w-2xl"
       >
-        <header className="flex shrink-0 items-start gap-3 border-b border-zinc-800 px-4 py-3">
+        <header className="flex shrink-0 items-start gap-3 border-b border-zinc-800 px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-sm font-semibold">{title}</h2>
             {subtitle && <div className="mt-0.5 text-xs text-zinc-500">{subtitle}</div>}
@@ -52,12 +52,14 @@ export function SideDrawer({ title, subtitle, onClose, children }: SideDrawerPro
             type="button"
             onClick={onClose}
             title="Fechar"
-            className="rounded-md p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+            className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
           >
-            <X size={16} />
+            <X size={18} />
           </button>
         </header>
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{children}</div>
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden pb-[env(safe-area-inset-bottom)]">
+          {children}
+        </div>
       </aside>
     </div>,
     document.body,

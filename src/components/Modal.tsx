@@ -40,7 +40,7 @@ export function Modal({ title, onClose, children, footer, size = 'md' }: ModalPr
         onClose()
       }}
       onClick={(e) => e.target === e.currentTarget && onClose()}
-      className={`m-auto w-full ${SIZE_CLASSES[size]} rounded-lg border border-zinc-800 bg-zinc-900 p-0 text-zinc-100 shadow-2xl shadow-black/50 backdrop:bg-black/60`}
+      className={`m-auto max-h-[min(90dvh,100%)] w-[calc(100%-1.5rem)] ${SIZE_CLASSES[size]} overflow-y-auto rounded-lg border border-zinc-800 bg-zinc-900 p-0 text-zinc-100 shadow-2xl shadow-black/50 backdrop:bg-black/60`}
     >
       <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
         <h2 className="text-sm font-semibold">{title}</h2>

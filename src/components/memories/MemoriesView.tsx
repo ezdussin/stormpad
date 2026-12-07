@@ -134,12 +134,12 @@ export function MemoriesView() {
 
   return (
     <div className="flex min-w-0 flex-1 flex-col">
-      <header className="flex items-center gap-2 border-b border-zinc-800 px-4 py-2.5">
+      <header className="flex items-center gap-2 border-b border-zinc-800 px-3 py-2.5 md:px-4">
         <h1 className="text-sm font-semibold">Kanban</h1>
         <span className="text-xs text-zinc-500">{memories?.length ?? 0}</span>
       </header>
 
-      <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-4">
+      <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-3 [-webkit-overflow-scrolling:touch] md:p-4">
         {lists.map((list, index) => {
           const cards = columns.get(list.id) ?? []
           return (

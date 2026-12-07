@@ -106,7 +106,7 @@ export function AppShell({ config }: { config: RepoConfig }) {
         )}
 
         <div className="flex min-h-0 flex-1">
-          <nav className="flex w-14 shrink-0 flex-col items-center gap-1 border-r border-zinc-800 py-3">
+          <nav className="flex w-14 shrink-0 flex-col items-center gap-1 border-r border-zinc-800 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             {SECTIONS.map(({ id, label: sectionLabel, icon: Icon }) => (
               <button
                 key={id}

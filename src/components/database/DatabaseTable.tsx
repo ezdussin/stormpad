@@ -8,6 +8,7 @@ import {
   CopyPlus,
   FileUp,
   ListFilter,
+  PanelLeft,
   PanelRightOpen,
   Pencil,
   Plus,
@@ -80,17 +81,25 @@ function ToolbarButton({ icon: Icon, label, count, onClick, buttonRef }: Toolbar
     <button
       ref={buttonRef}
       onClick={onClick}
-      className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm hover:bg-zinc-800 ${
+      title={label}
+      className={`flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm hover:bg-zinc-800 md:px-2.5 ${
         count ? 'text-sky-300' : 'text-zinc-400'
       }`}
     >
-      <Icon size={15} /> {label}
+      <Icon size={15} />
+      <span className="max-sm:hidden">{label}</span>
       {count > 0 && <span className="rounded bg-sky-500/20 px-1.5 text-xs">{count}</span>}
     </button>
   )
 }
 
-export function DatabaseTable({ schema }: { schema: DatabaseSchema }) {
+export function DatabaseTable({
+  schema,
+  onOpenNav,
+}: {
+  schema: DatabaseSchema
+  onOpenNav?: () => void
+}) {
   const rows = useDatabaseRows(schema.dir)
   const menu = useContextMenu()
   const filterButton = useRef<HTMLButtonElement>(null)
@@ -304,12 +313,22 @@ export function DatabaseTable({ schema }: { schema: DatabaseSchema }) {
       }}
       onDrop={handleDrop}
     >
-      <header className="flex items-center gap-2 border-b border-zinc-800 px-4 py-2">
-        <h1 className="truncate text-sm font-semibold">{schema.name}</h1>
+      <header className="flex flex-wrap items-center gap-2 border-b border-zinc-800 px-2 py-2 md:px-4">
+        {onOpenNav && (
+          <button
+            type="button"
+            title="Bancos de dados"
+            onClick={onOpenNav}
+            className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 md:hidden"
+          >
+            <PanelLeft size={16} />
+          </button>
+        )}
+        <h1 className="min-w-0 truncate text-sm font-semibold">{schema.name}</h1>
         <span className="shrink-0 text-xs text-zinc-500">
           {visibleRows.length === total ? total : `${visibleRows.length} de ${total}`}
         </span>
-        <label className="ml-3 flex w-72 min-w-40 shrink items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-900 px-2 focus-within:border-sky-500">
+        <label className="order-last flex min-w-0 flex-1 basis-full items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-900 px-2 focus-within:border-sky-500 sm:order-none sm:ml-3 sm:basis-auto sm:max-w-72">
           <Search size={14} className="shrink-0 text-zinc-500" />
           <input
             value={query}
@@ -324,7 +343,7 @@ export function DatabaseTable({ schema }: { schema: DatabaseSchema }) {
             </button>
           )}
         </label>
-        <div className="ml-auto flex shrink-0 items-center gap-1">
+        <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
           <ToolbarButton
             buttonRef={filterButton}
             icon={ListFilter}
@@ -342,14 +361,16 @@ export function DatabaseTable({ schema }: { schema: DatabaseSchema }) {
           <ToolbarButton icon={FileUp} label="Importar" count={0} onClick={() => setImporting({})} />
           <button
             onClick={() => void createAndOpenRow()}
-            className="ml-1 flex items-center gap-1.5 rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium hover:bg-sky-500"
+            title="Nova linha"
+            className="ml-1 flex items-center gap-1.5 rounded-md bg-sky-600 px-2.5 py-1.5 text-sm font-medium hover:bg-sky-500 md:px-3"
           >
-            <Plus size={16} /> Nova linha
+            <Plus size={16} />
+            <span className="max-sm:hidden">Nova linha</span>
           </button>
         </div>
       </header>
 
-      <div className="flex-1 overflow-auto">
+      <div className="min-h-0 flex-1 overflow-auto overscroll-contain [-webkit-overflow-scrolling:touch]">
         <table className="border-collapse text-sm" style={{ tableLayout: 'fixed', width: 'max-content' }}>
           <colgroup>
             {fields.map((field) => (
@@ -373,8 +394,8 @@ export function DatabaseTable({ schema }: { schema: DatabaseSchema }) {
                     onDragOver={(e) => handleFieldDragOver(e, index)}
                     onDrop={(e) => handleFieldDrop(e, index)}
                     className={`relative border-r border-b border-zinc-800 p-0 text-left font-normal ${
-                      draggingFieldId === field.id ? 'opacity-40' : ''
-                    } ${isDropTarget ? 'bg-sky-500/10' : ''}`}
+                      index === 0 ? 'max-md:sticky max-md:left-0 max-md:z-20 max-md:bg-zinc-950' : ''
+                    } ${draggingFieldId === field.id ? 'opacity-40' : ''} ${isDropTarget ? 'bg-sky-500/10' : ''}`}
                     style={{ width, minWidth: minColumnWidth(field), maxWidth: width }}
                   >
                     <button
@@ -435,7 +456,9 @@ export function DatabaseTable({ schema }: { schema: DatabaseSchema }) {
                   return (
                     <td
                       key={field.id}
-                      className="overflow-hidden border-r border-b border-zinc-800 p-0 align-top"
+                      className={`overflow-hidden border-r border-b border-zinc-800 p-0 align-top ${
+                        index === 0 ? 'max-md:sticky max-md:left-0 max-md:z-[1] max-md:bg-zinc-950' : ''
+                      }`}
                       style={{ width, minWidth: minColumnWidth(field), maxWidth: width }}
                     >
                       <div className="flex items-start">

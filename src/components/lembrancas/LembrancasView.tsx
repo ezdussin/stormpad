@@ -451,10 +451,10 @@ export function LembrancasView() {
           }}
         />
       )}
-      <header className="flex items-center gap-2 border-b border-zinc-800 px-4 py-2.5">
+      <header className="flex flex-wrap items-center gap-2 border-b border-zinc-800 px-3 py-2.5 md:px-4">
         <h1 className="text-sm font-semibold">Lembranças</h1>
         <span className="text-xs text-zinc-500">{ordered.length}</span>
-        <div className="relative ml-2 min-w-0 flex-1 max-w-xs">
+        <div className="relative ml-0 min-w-0 flex-1 basis-40 max-w-xs sm:ml-2">
           {searchOpen ? (
             <div className="flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-950 px-2">
               <Search size={14} className="shrink-0 text-zinc-500" />

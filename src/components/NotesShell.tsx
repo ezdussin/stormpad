@@ -13,12 +13,15 @@ import {
   FolderTree,
   Heading,
   Link,
+  Menu,
+  PanelLeft,
   PencilLine,
   Plus,
   RefreshCw,
   Smile,
   SlidersHorizontal,
   Trash2,
+  X,
 } from 'lucide-react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useState, type MouseEvent } from 'react'
@@ -47,6 +50,7 @@ import {
   NOTES_ROOT,
 } from '../lib/paths'
 import { openExternal } from '../lib/openExternal'
+import { useIsMobile } from '../lib/media'
 import { normalizeTags } from '../lib/tags'
 import { useSyncContext } from '../sync/SyncContext'
 import type { MenuEntry } from './ContextMenu'
@@ -93,7 +97,9 @@ export function NotesShell({ config }: { config: RepoConfig }) {
   const notes = useNotes()
   const folders = useNoteFolders()
   const { state, sync } = useSyncContext()
+  const isMobile = useIsMobile()
   const [selectedPath, setSelectedPath] = useState<string | null>(null)
+  const [mobileNavOpen, setMobileNavOpen] = useState(true)
   const [query, setQuery] = useState('')
   const selected = useNote(selectedPath)
   const menu = useContextMenu()
@@ -164,7 +170,13 @@ export function NotesShell({ config }: { config: RepoConfig }) {
   function openNote(path: string) {
     setSelectedPath(path)
     setCurrentFolder(dirOf(path))
+    setMobileNavOpen(false)
   }
+
+  useEffect(() => {
+    if (!isMobile) setMobileNavOpen(false)
+    else if (!selectedPath) setMobileNavOpen(true)
+  }, [isMobile, selectedPath])
 
   function noteActions(note: Note): MenuEntry[] {
     const onGitHub = note.sha !== null
@@ -261,10 +273,24 @@ export function NotesShell({ config }: { config: RepoConfig }) {
     ? searchNotes.length === 0
     : childFolders.length === 0 && folderNotes.length === 0
 
+  const showMobileNav = isMobile && mobileNavOpen
+
   return (
     <div className="flex min-w-0 flex-1 flex-col">
-      <div className="flex min-h-0 flex-1">
-        <aside className="flex w-72 shrink-0 flex-col border-r border-zinc-800">
+      <div className="relative flex min-h-0 flex-1">
+        {showMobileNav && (
+          <button
+            type="button"
+            aria-label="Fechar lista"
+            onClick={() => setMobileNavOpen(false)}
+            className="absolute inset-0 z-20 bg-black/50 md:hidden"
+          />
+        )}
+        <aside
+          className={`flex w-72 shrink-0 flex-col border-r border-zinc-800 bg-zinc-950 max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-30 max-md:w-[min(20rem,calc(100%-2.5rem))] max-md:shadow-xl max-md:shadow-black/40 ${
+            isMobile && !mobileNavOpen ? 'max-md:hidden' : ''
+          }`}
+        >
           <div className="flex items-center gap-1 border-b border-zinc-800 p-3">
             <input
               className="min-w-0 flex-1 rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-sm outline-none focus:border-sky-500"
@@ -288,6 +314,16 @@ export function NotesShell({ config }: { config: RepoConfig }) {
             >
               <Plus size={18} />
             </button>
+            {isMobile && (
+              <button
+                type="button"
+                title="Fechar"
+                onClick={() => setMobileNavOpen(false)}
+                className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 md:hidden"
+              >
+                <X size={18} />
+              </button>
+            )}
           </div>
 
           {!searching && (
@@ -351,7 +387,15 @@ export function NotesShell({ config }: { config: RepoConfig }) {
         <main className="flex min-w-0 flex-1 flex-col">
           {selected ? (
             <>
-              <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-2 text-sm text-zinc-400">
+              <div className="flex items-center gap-1 border-b border-zinc-800 px-2 py-2 text-sm text-zinc-400 md:px-4">
+                <button
+                  type="button"
+                  title="Notas"
+                  onClick={() => setMobileNavOpen(true)}
+                  className="rounded-md p-1.5 hover:bg-zinc-800 md:hidden"
+                >
+                  <PanelLeft size={16} />
+                </button>
                 <span className="min-w-0 flex-1 truncate">
                   <span className="text-zinc-600">{folderLabel(dirOf(selected.path))}/</span>
                   {fileNameOf(selected.path)}
@@ -387,8 +431,15 @@ export function NotesShell({ config }: { config: RepoConfig }) {
               />
             </>
           ) : (
-            <div className="flex flex-1 items-center justify-center text-sm text-zinc-500">
-              Selecione ou crie uma nota.
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-sm text-zinc-500">
+              <p>Selecione ou crie uma nota.</p>
+              <button
+                type="button"
+                onClick={() => setMobileNavOpen(true)}
+                className="flex items-center gap-1.5 rounded-md border border-zinc-700 px-3 py-1.5 text-zinc-300 hover:bg-zinc-800 md:hidden"
+              >
+                <Menu size={16} /> Abrir lista
+              </button>
             </div>
           )}
         </main>

@@ -126,14 +126,16 @@ export function GalleryView() {
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      <header className="flex items-center gap-2 border-b border-zinc-800 px-4 py-2">
+      <header className="flex items-center gap-2 border-b border-zinc-800 px-3 py-2 md:px-4">
         <h1 className="text-sm font-semibold">Galeria</h1>
         <span className="text-xs text-zinc-500">{items?.length ?? 0}</span>
         <button
           onClick={() => fileInput.current?.click()}
-          className="ml-auto flex items-center gap-1.5 rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium hover:bg-sky-500"
+          title="Adicionar"
+          className="ml-auto flex items-center gap-1.5 rounded-md bg-sky-600 px-2.5 py-1.5 text-sm font-medium hover:bg-sky-500 md:px-3"
         >
-          <ImagePlus size={16} /> Adicionar
+          <ImagePlus size={16} />
+          <span className="max-sm:hidden">Adicionar</span>
         </button>
         <input
           ref={fileInput}
