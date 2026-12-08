@@ -546,21 +546,26 @@ export function LembrancasView() {
         ) : (
           <>
             <div className="flex min-h-0 flex-1 flex-col justify-center">
-              {showDots ? (
-                <div className="flex shrink-0 items-center justify-center gap-1.5 pr-9 md:pr-11">
-                  {ordered.map((item, index) => (
-                    <button
-                      key={item.path}
-                      type="button"
-                      title={item.title}
-                      onClick={() => jumpTo(item.path)}
-                      className={`size-1.5 rounded-full transition-colors ${
-                        index === activeIndex ? 'bg-sky-400' : 'bg-zinc-600 hover:bg-zinc-400'
-                      }`}
-                    />
-                  ))}
-                </div>
-              ) : null}
+              <div className="flex shrink-0 flex-col items-center gap-2 pr-9 md:pr-11">
+                {showDots ? (
+                  <div className="flex items-center gap-1.5">
+                    {ordered.map((item, index) => (
+                      <button
+                        key={item.path}
+                        type="button"
+                        title={item.title}
+                        onClick={() => jumpTo(item.path)}
+                        className={`size-1.5 rounded-full transition-colors ${
+                          index === activeIndex ? 'bg-sky-400' : 'bg-zinc-600 hover:bg-zinc-400'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                ) : null}
+                <p className="text-[11px] tabular-nums text-zinc-500">
+                  {activeIndex + 1} / {ordered.length}
+                </p>
+              </div>
               <div
                 ref={trackRef}
                 onScroll={handleScroll}
@@ -597,12 +602,6 @@ export function LembrancasView() {
                   )
                 })}
               </div>
-            </div>
-
-            <div className="flex shrink-0 flex-col items-center gap-2 pb-4 pt-1">
-              <p className="text-[11px] tabular-nums text-zinc-500">
-                {activeIndex + 1} / {ordered.length}
-              </p>
             </div>
           </>
         )}
