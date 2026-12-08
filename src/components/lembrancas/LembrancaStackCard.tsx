@@ -210,7 +210,7 @@ export function LembrancaStackCard({
         }
         onMenu(event, { fanOpen })
       }}
-      className="flex w-[min(18.5rem,calc(100vw-4.5rem))] shrink-0 snap-center items-stretch gap-1.5 origin-center will-change-transform md:w-[min(34rem,92vw)] md:gap-2"
+      className="flex w-[min(18.5rem,calc(100vw-4.5rem))] shrink-0 snap-center snap-always items-stretch gap-1.5 origin-center will-change-transform md:w-[min(34rem,92vw)] md:gap-2"
       style={{
         transform: `translateY(${lift}px) scale(${scale})`,
         opacity,
