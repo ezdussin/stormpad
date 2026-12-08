@@ -23,8 +23,6 @@ interface LembrancaStackCardProps {
   item: Lembranca
   active: boolean
   focus?: number
-  loopSet?: number
-  loopKey?: string
   editTick?: number
   newStatusTick?: number
   command?: { type: CardCommand; tick: number } | null
@@ -38,8 +36,6 @@ export function LembrancaStackCard({
   item,
   active,
   focus = 0,
-  loopSet = 0,
-  loopKey,
   editTick = 0,
   newStatusTick = 0,
   command = null,
@@ -199,8 +195,6 @@ export function LembrancaStackCard({
   return (
     <div
       data-path={item.path}
-      data-loop-set={loopSet}
-      data-loop-key={loopKey}
       data-carousel-card=""
       onContextMenu={(event) => {
         if (!active) {
