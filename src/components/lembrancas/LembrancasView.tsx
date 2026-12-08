@@ -12,7 +12,7 @@ import {
   Type,
   X,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type UIEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import type { Lembranca } from '../../db/db'
 import {
   addLembranca,
@@ -54,6 +54,8 @@ export function LembrancasView() {
   const searchRef = useRef<HTMLInputElement>(null)
   const jumping = useRef(false)
   const focusFrame = useRef(0)
+  const touching = useRef(false)
+  const settleTimer = useRef(0)
   const needsCenter = useRef(true)
   const pendingCenterPath = useRef<string | null>(null)
   const activePathRef = useRef<string | null>(null)
@@ -328,35 +330,84 @@ export function LembrancasView() {
     centerOn(path, 'smooth')
   }
 
-  function handleScroll(event: UIEvent<HTMLDivElement>) {
-    const track = event.currentTarget
-    if (!jumping.current) scheduleFocusPaint()
-    if (jumping.current || !canLoop || ordered.length === 0) return
+  // Distance between the same card in two consecutive loop sets (includes the flex gap).
+  function loopPeriod(track: HTMLElement): number {
+    const first = ordered[0]?.path
+    if (!first) return 0
+    const a = track.querySelector<HTMLElement>(`[data-loop-set="1"][data-path="${CSS.escape(first)}"]`)
+    const b = track.querySelector<HTMLElement>(`[data-loop-set="2"][data-path="${CSS.escape(first)}"]`)
+    if (!a || !b) return 0
+    return b.offsetLeft - a.offsetLeft
+  }
 
-    const cards = [...track.querySelectorAll<HTMLElement>('[data-loop-set="1"]')]
-    if (cards.length < ordered.length) return
-    const setWidth = cards[cards.length - 1].offsetLeft + cards[cards.length - 1].offsetWidth - cards[0].offsetLeft
-    if (setWidth <= 0) return
+  // Once the scroll has fully settled (finger up, momentum and snap done), move back to the
+  // middle copy by exactly one loop period. Doing this mid-gesture is what left cards off-center
+  // on mobile: iOS/Android cancel momentum and skip re-snapping after a programmatic jump.
+  function recenterLoop() {
+    const track = trackRef.current
+    if (!track || !canLoop || ordered.length === 0 || touching.current) return
+    const period = loopPeriod(track)
+    if (period <= 0) return
 
-    const leftEdge = track.scrollLeft
-    const rightEdge = leftEdge + track.clientWidth
-    const content = track.scrollWidth
-
-    if (leftEdge < setWidth * 0.35) {
-      jumping.current = true
-      track.scrollLeft += setWidth
-      requestAnimationFrame(() => {
-        jumping.current = false
-        scheduleFocusPaint()
-      })
-    } else if (rightEdge > content - setWidth * 0.35) {
-      jumping.current = true
-      track.scrollLeft -= setWidth
-      requestAnimationFrame(() => {
-        jumping.current = false
-        scheduleFocusPaint()
-      })
+    const mid = track.scrollLeft + track.clientWidth / 2
+    let bestSet = 1
+    let bestDist = Infinity
+    for (const card of track.querySelectorAll<HTMLElement>('[data-carousel-card]')) {
+      const dist = Math.abs(card.offsetLeft + card.offsetWidth / 2 - mid)
+      if (dist < bestDist) {
+        bestDist = dist
+        bestSet = Number(card.dataset.loopSet ?? 1)
+      }
     }
+    if (bestSet === 1) return
+
+    jumping.current = true
+    track.scrollLeft += bestSet < 1 ? period : -period
+    requestAnimationFrame(() => {
+      jumping.current = false
+      paintFocus()
+    })
+  }
+
+  function scheduleSettle() {
+    window.clearTimeout(settleTimer.current)
+    settleTimer.current = window.setTimeout(recenterLoop, 140)
+  }
+
+  useEffect(() => {
+    const track = trackRef.current
+    if (!track) return
+    const onTouchStart = () => {
+      touching.current = true
+      window.clearTimeout(settleTimer.current)
+    }
+    const onTouchEnd = () => {
+      touching.current = false
+      scheduleSettle()
+    }
+    const onScrollEnd = () => {
+      if (touching.current) return
+      window.clearTimeout(settleTimer.current)
+      recenterLoop()
+    }
+    track.addEventListener('touchstart', onTouchStart, { passive: true })
+    track.addEventListener('touchend', onTouchEnd, { passive: true })
+    track.addEventListener('touchcancel', onTouchEnd, { passive: true })
+    track.addEventListener('scrollend', onScrollEnd)
+    return () => {
+      track.removeEventListener('touchstart', onTouchStart)
+      track.removeEventListener('touchend', onTouchEnd)
+      track.removeEventListener('touchcancel', onTouchEnd)
+      track.removeEventListener('scrollend', onScrollEnd)
+      window.clearTimeout(settleTimer.current)
+    }
+  }) // re-bind every render so the handlers see current ordered/canLoop
+
+  function handleScroll() {
+    if (jumping.current) return
+    scheduleFocusPaint()
+    // Fallback for browsers without `scrollend` (older Safari): debounce until scrolling stops.
+    if (!touching.current) scheduleSettle()
   }
 
   async function create() {
@@ -618,7 +669,7 @@ export function LembrancasView() {
             <div
               ref={trackRef}
               onScroll={handleScroll}
-              className="relative flex min-h-0 flex-1 items-center gap-4 overflow-x-auto px-[max(1rem,calc(50%-9.25rem))] py-6 snap-x snap-mandatory [scrollbar-width:none] [-webkit-overflow-scrolling:touch] [&::-webkit-scrollbar]:hidden md:gap-8 md:px-[max(1.5rem,calc(50%-17rem))] md:py-10"
+              className="relative flex min-h-0 flex-1 items-center gap-4 overflow-x-auto px-[max(1rem,calc(50%-9.25rem))] py-6 snap-x snap-mandatory overscroll-x-contain [scrollbar-width:none] [-webkit-overflow-scrolling:touch] [&::-webkit-scrollbar]:hidden md:gap-8 md:px-[max(1.5rem,calc(50%-17rem))] md:py-10"
             >
               {looped.map(({ item, key, set }) => {
                 const fallbackKey =
