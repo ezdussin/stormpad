@@ -545,46 +545,9 @@ export function LembrancasView() {
           </div>
         ) : (
           <>
-            <div
-              ref={trackRef}
-              onScroll={handleScroll}
-              className="relative flex min-h-0 flex-1 items-center gap-4 overflow-x-auto px-[max(1rem,calc(50%-9.25rem))] py-6 snap-x snap-mandatory overscroll-x-contain [scrollbar-width:none] [-webkit-overflow-scrolling:touch] [&::-webkit-scrollbar]:hidden md:gap-8 md:px-[max(1.5rem,calc(50%-17rem))] md:py-10"
-            >
-              {ordered.map((item) => {
-                const key = item.path
-                const isActive = key === (activePath ?? ordered[0]?.path)
-                return (
-                  <LembrancaStackCard
-                    key={key}
-                    item={item}
-                    active={isActive}
-                    focus={
-                      key in focusByKey
-                        ? focusByKey[key]
-                        : isActive
-                          ? 1
-                          : 0.42
-                    }
-                    editTick={isActive ? editTick : 0}
-                    newStatusTick={isActive ? newStatusTick : 0}
-                    command={command?.key === key ? command : null}
-                    onActivate={() => {
-                      centerOn(item.path, 'smooth')
-                      rootRef.current?.focus()
-                    }}
-                    onMenu={(event, meta) => openCardMenu(event, item, key, meta.fanOpen)}
-                    onRequestRemove={(target) => requestRemove(item, target)}
-                    onCompleted={() => {
-                      needsCenter.current = true
-                    }}
-                  />
-                )
-              })}
-            </div>
-
-            <div className="flex shrink-0 flex-col items-center gap-2 pb-4 pt-1">
+            <div className="flex min-h-0 flex-1 flex-col justify-center">
               {showDots ? (
-                <div className="flex items-center gap-1.5">
+                <div className="flex shrink-0 items-center justify-center gap-1.5 pr-9 md:pr-11">
                   {ordered.map((item, index) => (
                     <button
                       key={item.path}
@@ -598,6 +561,45 @@ export function LembrancasView() {
                   ))}
                 </div>
               ) : null}
+              <div
+                ref={trackRef}
+                onScroll={handleScroll}
+                className="relative flex min-h-0 items-center gap-4 overflow-x-auto px-[max(1rem,calc(50%-9.25rem))] pt-4 pb-6 snap-x snap-mandatory overscroll-x-contain [scrollbar-width:none] [-webkit-overflow-scrolling:touch] [&::-webkit-scrollbar]:hidden md:gap-8 md:px-[max(1.5rem,calc(50%-17rem))] md:pt-6 md:pb-10"
+              >
+                {ordered.map((item) => {
+                  const key = item.path
+                  const isActive = key === (activePath ?? ordered[0]?.path)
+                  return (
+                    <LembrancaStackCard
+                      key={key}
+                      item={item}
+                      active={isActive}
+                      focus={
+                        key in focusByKey
+                          ? focusByKey[key]
+                          : isActive
+                            ? 1
+                            : 0.42
+                      }
+                      editTick={isActive ? editTick : 0}
+                      newStatusTick={isActive ? newStatusTick : 0}
+                      command={command?.key === key ? command : null}
+                      onActivate={() => {
+                        centerOn(item.path, 'smooth')
+                        rootRef.current?.focus()
+                      }}
+                      onMenu={(event, meta) => openCardMenu(event, item, key, meta.fanOpen)}
+                      onRequestRemove={(target) => requestRemove(item, target)}
+                      onCompleted={() => {
+                        needsCenter.current = true
+                      }}
+                    />
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="flex shrink-0 flex-col items-center gap-2 pb-4 pt-1">
               <p className="text-[11px] tabular-nums text-zinc-500">
                 {activeIndex + 1} / {ordered.length}
               </p>
