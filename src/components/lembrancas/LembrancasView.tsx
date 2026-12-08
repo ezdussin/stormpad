@@ -546,30 +546,10 @@ export function LembrancasView() {
         ) : (
           <>
             <div className="flex min-h-0 flex-1 flex-col justify-center">
-              <div className="flex shrink-0 flex-col items-center gap-2 pr-9 md:pr-11">
-                {showDots ? (
-                  <div className="flex items-center gap-1.5">
-                    {ordered.map((item, index) => (
-                      <button
-                        key={item.path}
-                        type="button"
-                        title={item.title}
-                        onClick={() => jumpTo(item.path)}
-                        className={`size-1.5 rounded-full transition-colors ${
-                          index === activeIndex ? 'bg-sky-400' : 'bg-zinc-600 hover:bg-zinc-400'
-                        }`}
-                      />
-                    ))}
-                  </div>
-                ) : null}
-                <p className="text-[11px] tabular-nums text-zinc-500">
-                  {activeIndex + 1} / {ordered.length}
-                </p>
-              </div>
               <div
                 ref={trackRef}
                 onScroll={handleScroll}
-                className="relative flex min-h-0 items-center gap-4 overflow-x-auto px-[max(1rem,calc(50%-9.25rem))] pt-4 pb-6 snap-x snap-mandatory overscroll-x-contain [scrollbar-width:none] [-webkit-overflow-scrolling:touch] [&::-webkit-scrollbar]:hidden md:gap-8 md:px-[max(1.5rem,calc(50%-17rem))] md:pt-6 md:pb-10"
+                className="relative flex min-h-0 items-center gap-4 overflow-x-auto px-[max(1rem,calc(50%-9.25rem))] pt-6 pb-3 snap-x snap-mandatory overscroll-x-contain [scrollbar-width:none] [-webkit-overflow-scrolling:touch] [&::-webkit-scrollbar]:hidden md:gap-8 md:px-[max(1.5rem,calc(50%-17rem))] md:pt-10 md:pb-4"
               >
                 {ordered.map((item) => {
                   const key = item.path
@@ -601,6 +581,26 @@ export function LembrancasView() {
                     />
                   )
                 })}
+              </div>
+              <div className="flex shrink-0 flex-col items-center gap-2 pr-9 md:pr-11">
+                {showDots ? (
+                  <div className="flex items-center gap-1.5">
+                    {ordered.map((item, index) => (
+                      <button
+                        key={item.path}
+                        type="button"
+                        title={item.title}
+                        onClick={() => jumpTo(item.path)}
+                        className={`size-1.5 rounded-full transition-colors ${
+                          index === activeIndex ? 'bg-sky-400' : 'bg-zinc-600 hover:bg-zinc-400'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                ) : null}
+                <p className="text-[11px] tabular-nums text-zinc-500">
+                  {activeIndex + 1} / {ordered.length}
+                </p>
               </div>
             </div>
           </>
