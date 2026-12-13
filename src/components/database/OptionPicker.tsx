@@ -6,6 +6,9 @@ import { ConfirmDialog } from '../Modal'
 import { Popover } from '../Popover'
 import { OPTION_COLOR_CLASSES, OPTION_COLOR_DOTS } from './fieldTypes'
 
+// On touch screens, focusing the search box pops the keyboard over the options on every tap.
+const isTouchDevice = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches
+
 export function OptionChip({ option, onRemove }: { option: SelectOption; onRemove?: () => void }) {
   return (
     <span
@@ -111,7 +114,7 @@ export function OptionPicker({ schemaPath, field, value, anchor, onChange, onClo
             <OptionChip key={id} option={byId.get(id)!} onRemove={() => onChange(multi ? selectedIds.filter((x) => x !== id) : null)} />
           ))}
           <input
-            autoFocus
+            autoFocus={!isTouchDevice}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
